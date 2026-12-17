@@ -592,6 +592,11 @@ struct Launcher {
     proxy_input: line_edit::LineEdit,
     proxy_focused: bool,
     proxy_focus: FocusHandle,
+    /// Settings' Offline account nickname field.
+    offline_name_input: line_edit::LineEdit,
+    offline_name_focused: bool,
+    offline_name_focus: FocusHandle,
+    offline_name_error: Option<String>,
     /// Opt-in data collection: the player's answer and Settings' section (`collection`).
     collection: collection::Collection,
     /// Settings' "Connect an AI agent" (`agents_page`).

@@ -727,11 +727,126 @@ impl Launcher {
         horizon_launcher::proxy::announce(self.settings.proxy.clone());
     }
 
-    /// Settings' Microsoft accounts: who is signed in and plays, the sign-in with its code. The
-    /// rows are numbered from 01; returns them and how many there are.
+    /// Adds and selects a local offline account from the Settings field.
+    pub(crate) fn add_offline_account(&mut self) {
+        let name = self.offline_name_input.text().trim().to_owned();
+        match self.accounts.add_offline(&name) {
+            Ok(_) => {
+                if let Err(e) = self.accounts.save() {
+                    self.offline_name_error = Some(e);
+                } else {
+                    self.offline_name_input = line_edit::LineEdit::new(String::new(), 16, 18);
+                    self.offline_name_error = None;
+                    self.owner = Some(true);
+                    self.owner_screen_open = false;
+                }
+            }
+            Err(e) => {
+                self.offline_name_error = Some(e);
+            }
+        }
+    }
+
+    /// Offline account input field and Add button, shared by classic and glass Settings.
+    pub(crate) fn offline_account_controls(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let focused = self.offline_name_focused;
+        let glass = glass_ui::flat();
+        let placeholder = "PlayerName";
+        let field = div()
+            .id("offline-name-input")
+            .track_focus(&self.offline_name_focus)
+            .child(crate::pad_nav::field(&self.offline_name_focus))
+            .flex()
+            .items_center()
+            .w(px(200.))
+            .h(px(30.))
+            .px(px(12.))
+            .overflow_hidden()
+            .border_2()
+            .border_color(if focused { t.accent } else { t.outline })
+            .bg(t.well)
+            .font_family(theme::MONO)
+            .text_size(px(12.))
+            .cursor_text()
+            .child(if glass {
+                line_edit::content_in_width(&self.offline_name_input, &t, focused, placeholder)
+            } else {
+                line_edit::content_with(
+                    &self.offline_name_input,
+                    &t,
+                    focused,
+                    false,
+                    false,
+                    placeholder.into(),
+                )
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.offline_name_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                match line_edit::handle(&mut this.offline_name_input, ev, cx) {
+                    line_edit::Key::Pass => return,
+                    line_edit::Key::Escape => window.blur(cx),
+                    line_edit::Key::Enter => this.add_offline_account(),
+                    line_edit::Key::Edited => this.offline_name_error = None,
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.offline_name_input);
+        let add_btn = button("offline-add", "Add offline", Kind::Secondary, &t).on_click(
+            cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.add_offline_account();
+                cx.notify();
+            }),
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(if glass {
+                        glass_ui::wide_field(field, focused).into_any_element()
+                    } else {
+                        field.into_any_element()
+                    })
+                    .child(add_btn),
+            )
+            .when_some(self.offline_name_error.clone(), |col, err| {
+                col.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(t.danger)
+                        .child(err),
+                )
+            })
+    }
+
+    /// Settings' accounts (offline + Microsoft): who plays, offline nickname creation, and
+    /// Microsoft sign-in. The rows are numbered from 01; returns them and how many there are.
     pub(crate) fn account_rows(&mut self, cx: &mut Context<Self>) -> (Div, usize) {
         let t = self.theme;
         let (mut rows, mut n) = self.microsoft_rows(cx);
+        n += 1;
+        let offline_controls = self.offline_account_controls(cx);
+        rows = rows.child(index_row(
+            n,
+            tr("Offline account"),
+            Some(
+                div()
+                    .child(tr("Play singleplayer, LAN and offline-mode servers with any nickname."))
+                    .into_any_element(),
+            ),
+            Some(offline_controls.into_any_element()),
+            &t,
+        ));
         n += 1;
         let (title, detail, action) = self.sign_in_parts(cx);
         rows = rows.child(index_row(
@@ -753,12 +868,9 @@ impl Launcher {
         let selected = self.accounts.selected.clone();
         for (i, a) in self.accounts.accounts.clone().into_iter().enumerate() {
             let plays = selected.as_ref() == Some(&a.uuid);
+            let is_offline = self.accounts.is_offline(&a.uuid);
             let uuid = a.uuid.clone();
             let mut actions = div().flex().gap(px(4.));
-            // No "Play offline" button: clearing the selection means the first
-            // account (see `launch_for_game`), so it played online as that
-            // account — and the launcher does not offer offline play on its own
-            // (docs/microsoft-account.md). The playing row needs no action here.
             if !plays {
                 let uuid = uuid.clone();
                 actions = actions.child(
@@ -769,6 +881,34 @@ impl Launcher {
                         }),
                     ),
                 );
+            }
+            if is_offline {
+                let uuid = uuid.clone();
+                let remove = button(format!("sign-out-{i}"), "Remove", Kind::Ghost, &t).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        let _ = this.accounts.remove(account::store(), &uuid);
+                        let _ = this.accounts.save();
+                        cx.notify();
+                    }),
+                );
+                actions = actions.child(remove);
+                n += 1;
+                rows = rows.child(account_row(
+                    Some(self.profile_heads.draw(Some(&a.uuid), 32., self.scale, &t)),
+                    a.name.clone(),
+                    Some(
+                        div()
+                            .child(tr(if plays {
+                                "Offline account · plays"
+                            } else {
+                                "Offline account"
+                            }))
+                            .into_any_element(),
+                    ),
+                    actions,
+                    &t,
+                ));
+                continue;
             }
             let sign_in_progress = self
                 .sign_in_target

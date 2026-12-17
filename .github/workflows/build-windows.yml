@@ -1,0 +1,75 @@
+name: Build Horizon Offline (Windows x64)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HORIZON_TELEMETRY_URL: "off"
+  RUSTFLAGS: "-C target-feature=+crt-static"
+
+jobs:
+  build-launcher:
+    name: Windows x64 Launcher
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: launcher
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+          shared-key: launcher-windows-x64
+
+      - name: Build horizon-launcher (release)
+        run: cargo build --release --locked
+
+      - name: Package Windows x64 artifacts
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/horizon-launcher.exe dist/horizon-launcher.exe
+          Copy-Item target/release/horizon-launcher.exe dist/horizon-launcher-setup.exe
+          Compress-Archive -Path dist/horizon-launcher.exe -DestinationPath dist/horizon-launcher-windows-x64.zip -Force
+
+      - name: Upload launcher artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizon-launcher-windows-x64
+          path: |
+            launcher/dist/horizon-launcher.exe
+            launcher/dist/horizon-launcher-setup.exe
+            launcher/dist/horizon-launcher-windows-x64.zip
+
+      - name: Publish rolling offline-latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "offline-latest"
+          $notes = "Horizon Offline fork built from commit ${{ github.sha }} (Windows x64)."
+          gh release delete $tag --yes 2>$null
+          git tag -f $tag
+          git push -f origin $tag
+          gh release create $tag `
+            dist/horizon-launcher.exe `
+            dist/horizon-launcher-setup.exe `
+            dist/horizon-launcher-windows-x64.zip `
+            --title "Horizon Offline (Latest)" `
+            --notes $notes

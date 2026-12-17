@@ -2134,17 +2134,110 @@ pub fn in_secrets_file() -> bool {
 
 // ----- Accounts ------------------------------------------------------------------------------------
 
-/// accounts.json: the signed-in accounts and the one that plays. Never a token.
+/// accounts.json: the signed-in and offline accounts and the one that plays. Never a token.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Accounts {
     pub accounts: Vec<Account>,
     /// The UUID of the account the game starts with; none: the first one.
     pub selected: Option<String>,
+    /// UUIDs of local offline accounts in `accounts` (no Microsoft sign-in or keychain entry).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offline_uuids: Vec<String>,
     /// Offline names an older launcher kept (`offline`), read only so that the next save also
     /// deletes their skins and capes (`skins/<name>.png`, `skins/<name>.cape.png`). Its
     /// `offline_selected` and `looks` are dropped on read.
     #[serde(default, rename = "offline", skip_serializing)]
     old_offline: Vec<String>,
+}
+
+/// Validates a Minecraft offline player name (1..=16 ASCII alphanumeric or underscore).
+pub fn valid_offline_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 16
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// RFC 1321 MD5 digest, matching `horizon-protocol::crypto::offline_uuid`.
+fn md5(input: &[u8]) -> [u8; 16] {
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
+        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
+        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
+    let k: Vec<u32> = (0..64)
+        .map(|i| ((i as f64 + 1.0).sin().abs() * 4_294_967_296.0) as u32)
+        .collect();
+    let (mut a0, mut b0, mut c0, mut d0) = (
+        0x6745_2301u32,
+        0xefcd_ab89u32,
+        0x98ba_dcfeu32,
+        0x1032_5476u32,
+    );
+    let mut msg = input.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((input.len() as u64).wrapping_mul(8)).to_le_bytes());
+    for chunk in msg.chunks(64) {
+        let m: Vec<u32> = chunk
+            .chunks(4)
+            .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+            .collect();
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                2 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            let f = f.wrapping_add(a).wrapping_add(k[i]).wrapping_add(m[g]);
+            a = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(f.rotate_left(S[i]));
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+    let mut out = [0u8; 16];
+    for (i, v) in [a0, b0, c0, d0].iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+/// Standard Minecraft offline UUID (`UUID.nameUUIDFromBytes("OfflinePlayer:" + name)`),
+/// formatted as 32 lowercase hex characters without dashes.
+pub fn offline_uuid(name: &str) -> String {
+    let mut h = md5(format!("OfflinePlayer:{name}").as_bytes());
+    h[6] = (h[6] & 0x0f) | 0x30;
+    h[8] = (h[8] & 0x3f) | 0x80;
+    format!("{:032x}", u128::from_be_bytes(h))
+}
+
+fn offline_secrets() -> Secrets {
+    Secrets {
+        refresh_token: String::new(),
+        sign_in_required: false,
+        minecraft_token: "0".into(),
+        minecraft_expires_at: u64::MAX,
+        xuid: None,
+        owns: true,
+    }
+}
+
+fn default_offline_account() -> Account {
+    let name = "Player";
+    Account {
+        uuid: offline_uuid(name),
+        name: name.into(),
+        skin: None,
+        cape: None,
+    }
 }
 
 /// The secrets an account keeps in `store`, if it still has them there.
@@ -2262,9 +2355,40 @@ impl Accounts {
         }
         Ok(())
     }
-    /// Whether an account here owned the game at its last check (the keychain's answer, no
-    /// request): what Play needs.
+    /// Whether `uuid` is a local offline account (no Microsoft sign-in).
+    pub fn is_offline(&self, uuid: &str) -> bool {
+        self.offline_uuids.iter().any(|u| u == uuid)
+    }
+
+    /// Add (or select) an offline account with the given player name.
+    pub fn add_offline(&mut self, name: &str) -> Result<Account, String> {
+        let name = name.trim();
+        if !valid_offline_name(name) {
+            return Err("Player name must be 1–16 characters (letters, digits, _).".into());
+        }
+        let account = Account {
+            uuid: offline_uuid(name),
+            name: name.to_owned(),
+            skin: None,
+            cape: None,
+        };
+        if !self.offline_uuids.iter().any(|u| u == &account.uuid) {
+            self.offline_uuids.push(account.uuid.clone());
+        }
+        self.selected = Some(account.uuid.clone());
+        match self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
+            Some(a) => *a = account.clone(),
+            None => self.accounts.push(account.clone()),
+        }
+        Ok(account)
+    }
+
+    /// Whether an account here can play: offline mode always permits play without a Microsoft
+    /// account, and Microsoft accounts keep their existing ownership check.
     pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
+        if self.accounts.is_empty() || self.accounts.iter().any(|a| self.is_offline(&a.uuid)) {
+            return true;
+        }
         // The selected account first: it owning the game ends the search after one account's
         // item — every account's item read can ask for the keychain (macOS, #4912).
         self.selected()
@@ -2291,8 +2415,12 @@ impl Accounts {
 
     /// Sign out: the secrets leave the keychain, the account the list.
     pub fn remove(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
-        let _operation = session::lock(store)?;
-        store.delete(uuid)?;
+        let was_offline = self.is_offline(uuid);
+        if !was_offline {
+            let _operation = session::lock(store)?;
+            store.delete(uuid)?;
+        }
+        self.offline_uuids.retain(|u| u != uuid);
         self.accounts.retain(|a| a.uuid != uuid);
         if self.selected.as_deref() == Some(uuid) {
             self.selected = None;
@@ -2387,6 +2515,14 @@ pub fn launch(
     store: &dyn SecretStore,
     accounts: &mut Accounts,
 ) -> Result<Launch, NoOwner> {
+    if accounts.accounts.is_empty() {
+        return Ok(Launch {
+            session: None,
+            offline: None,
+            owner: Some((default_offline_account(), offline_secrets())),
+            unsaved: None,
+        });
+    }
     let selected = accounts.selected.clone();
     let mut order = accounts.accounts.clone();
     order.sort_by_key(|a| Some(&a.uuid) != selected.as_ref());
@@ -2398,6 +2534,14 @@ pub fn launch(
             break;
         }
         let plays = Some(&account.uuid) == selected.as_ref();
+        if accounts.is_offline(&account.uuid) {
+            pass.owner = Some((account.clone(), offline_secrets()));
+            if plays {
+                pass.offline = None;
+            }
+            owned = true;
+            break;
+        }
         let operation = session::lock(store);
         let read = match store.get(&account.uuid) {
             Ok(text) => text.and_then(|s| serde_json::from_str::<Secrets>(&s).ok()),
@@ -2476,8 +2620,17 @@ pub fn launch_for_game(
     store: &dyn SecretStore,
     accounts: &mut Accounts,
 ) -> Result<Launch, NoOwner> {
+    if accounts.accounts.is_empty() {
+        return launch(ep, client_id, store, accounts);
+    }
     if accounts.selected().is_none() {
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
+    }
+    if accounts
+        .selected()
+        .is_some_and(|a| accounts.is_offline(&a.uuid))
+    {
+        return launch(ep, client_id, store, accounts);
     }
     let pass = launch(ep, client_id, store, accounts)?;
     // This pass's verdict first: a session means the services just said the
@@ -2803,6 +2956,8 @@ fn session_file(game_home: &Path, pass: Launch, env: Vec<(&'static str, String)>
             Ok(file) => out.file = Some(file),
             Err(e) => out.offline = Some(e),
         }
+    } else if let Some((account, _)) = pass.owner {
+        out.env.push(("HORIZON_PLAYER_NAME", account.name));
     }
     out
 }
