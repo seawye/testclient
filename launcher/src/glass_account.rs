@@ -38,6 +38,11 @@ impl Launcher {
     fn glass_who_plays(&self) -> Div {
         let t = self.theme;
         let (uuid, name, status) = match self.accounts.selected() {
+            Some(a) if self.accounts.is_offline(&a.uuid) => (
+                Some(a.uuid.clone()),
+                a.name.clone(),
+                (Tone::Live, tr("Offline account · LAN & offline servers")),
+            ),
             Some(a) => (
                 Some(a.uuid.clone()),
                 a.name.clone(),
@@ -45,8 +50,8 @@ impl Launcher {
             ),
             None => (
                 None,
-                tr("Sign in with Microsoft").to_string(),
-                (Tone::Off, tr(account::NEEDS_OWNER)),
+                "Player".to_string(),
+                (Tone::Live, tr("Offline mode · add a nickname below")),
             ),
         };
         let head = div()
@@ -161,6 +166,7 @@ impl Launcher {
         } else {
             action.map(|a| div().mt(px(20.)).child(a).into_any_element())
         };
+        let offline_controls = self.offline_account_controls(cx);
         div()
             .flex()
             .flex_col()
@@ -172,6 +178,29 @@ impl Launcher {
             .when(has_accounts, |d| {
                 d.child(rows.mx(px(-16.)).mt(px(-16.)).mb(px(16.)))
             })
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .mb(px(20.))
+                    .pb(px(16.))
+                    .border_b_1()
+                    .border_color(white(ui::edge::REST))
+                    .child(
+                        div()
+                            .font_family(horizon_theme::glass::DISPLAY_FONT)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(18.))
+                            .text_color(white(ink::FULL))
+                            .child(tr("Offline account")),
+                    )
+                    .child(
+                        ui::text(13., FontWeight::NORMAL, 0.65)
+                            .child(tr("Choose any nickname for singleplayer, LAN and offline-mode servers.")),
+                    )
+                    .child(offline_controls),
+            )
             .child(microsoft::logo(36.))
             .child(
                 div()

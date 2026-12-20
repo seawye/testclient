@@ -140,6 +140,12 @@ enum AccountCmd {
         /// Its name or UUID
         who: String,
     },
+    /// Add and select a local offline account (no Microsoft sign-in required)
+    #[command(alias = "offline")]
+    AddOffline {
+        /// Player name (1–16 characters: letters, digits, _)
+        name: String,
+    },
     /// Play as this account
     Select { who: String },
 }
@@ -2143,18 +2149,28 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
         AccountCmd::List => {
             if as_json {
                 json(serde_json::json!({
-                    "accounts": accounts.accounts.iter().map(|a| serde_json::json!({
-                        "name": a.name, "uuid": a.uuid,
-                        "selected": accounts.selected.as_ref() == Some(&a.uuid),
-                        "authentication": account::session::status(account::store(), &a.uuid),
-                    })).collect::<Vec<_>>(),
+                    "accounts": accounts.accounts.iter().map(|a| {
+                        let offline = accounts.is_offline(&a.uuid);
+                        serde_json::json!({
+                            "name": a.name,
+                            "uuid": a.uuid,
+                            "offline": offline,
+                            "selected": accounts.selected.as_ref() == Some(&a.uuid),
+                            "authentication": if offline {
+                                serde_json::json!({ "state": "offline", "message": "Offline account" })
+                            } else {
+                                serde_json::to_value(account::session::status(account::store(), &a.uuid)).unwrap_or_default()
+                            },
+                        })
+                    }).collect::<Vec<_>>(),
                     "sign_in_configured": account::client_id().is_some(),
                     "owner": accounts.has_owner(account::store()),
                 }));
             } else if accounts.accounts.is_empty() {
                 println!(
-                    "No Microsoft account signed in. Play needs one that owns Minecraft: Java \
-                     Edition: horizon-launcher account sign-in"
+                    "No account configured (plays offline as Player). Add an offline nickname \
+                     with `horizon-launcher account add-offline <name>` or sign in with \
+                     `horizon-launcher account sign-in`."
                 );
             } else {
                 for a in &accounts.accounts {
@@ -2163,20 +2179,17 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                     } else {
                         " "
                     };
-                    let status = account::session::status(account::store(), &a.uuid);
-                    // Why it couldn't be checked (a keyring that didn't answer, #12179).
-                    let why = match status.state {
-                        account::session::State::Retry => format!(": {}", status.message),
-                        _ => String::new(),
-                    };
-                    println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
-                }
-                if !accounts.has_owner(account::store()) {
-                    println!(
-                        "{} {}",
-                        account::NoOwner::default(),
-                        tr(backend::SIGN_IN_HINT)
-                    );
+                    if accounts.is_offline(&a.uuid) {
+                        println!("{mark} {}  {}  Offline account", a.name, a.uuid);
+                    } else {
+                        let status = account::session::status(account::store(), &a.uuid);
+                        // Why it couldn't be checked (a keyring that didn't answer, #12179).
+                        let why = match status.state {
+                            account::session::State::Retry => format!(": {}", status.message),
+                            _ => String::new(),
+                        };
+                        println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
+                    }
                 }
             }
         }
@@ -2261,6 +2274,22 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             accounts.remove(account::store(), &a.uuid)?;
             accounts.save()?;
             println!("Signed out {}.", a.name);
+        }
+        AccountCmd::AddOffline { name } => {
+            let created = accounts.add_offline(&name)?;
+            accounts.save()?;
+            if as_json {
+                json(serde_json::json!({
+                    "name": created.name,
+                    "uuid": created.uuid,
+                    "offline": true,
+                }));
+            } else {
+                println!(
+                    "Added offline account {} ({}). The game plays as {}.",
+                    created.name, created.uuid, created.name
+                );
+            }
         }
         AccountCmd::Select { who } => {
             let a = find(&accounts, &who)?;
