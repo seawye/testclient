@@ -289,7 +289,7 @@ impl Setup {
             Stage::Welcome if self.mode == Mode::Install => {
                 body = body
                     .child(text(night::UI, c(n.ink_soft)).child(
-                        tr("Installs Test Launcher for this account. No administrator needed.")
+                        tr("Installs testclient for this account. No administrator needed.")
                             .to_string(),
                     ))
                     .child(self.folder_row(cx))
@@ -336,7 +336,7 @@ impl Setup {
             Stage::Welcome => {
                 body = body
                     .child(text(night::UI, c(n.ink_soft)).child(
-                        tr("Removes Test Launcher from this computer. Your worlds and the game's folder stay.")
+                        tr("Removes testclient from this computer. Your worlds and the game's folder stay.")
                             .to_string(),
                     ))
                     .child(self.toggle(
@@ -375,8 +375,8 @@ impl Setup {
             }
             Stage::Done { left } => {
                 let said = match self.mode {
-                    Mode::Install => tr("Test Launcher is installed.").to_string(),
-                    Mode::Uninstall => tr("Test Launcher was removed.").to_string(),
+                    Mode::Install => tr("testclient is installed.").to_string(),
+                    Mode::Uninstall => tr("testclient was removed.").to_string(),
                 };
                 body = body.child(text(night::TITLE, c(n.ink)).child(said));
                 if !left.is_empty() {
@@ -425,7 +425,7 @@ impl Setup {
             .flex()
             .flex_col()
             .gap(px(18.))
-            .child(text(night::DISPLAY, c(n.ink)).child(tr("Test Launcher")))
+            .child(text(night::DISPLAY, c(n.ink)).child(tr("testclient")))
             .child(body)
     }
 }

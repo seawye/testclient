@@ -1,4 +1,4 @@
-name: Build Test Launcher & Client (Windows x64)
+name: Build testclient (Windows x64)
 
 on:
   push:
@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       build_launcher:
-        description: "Build Test Launcher (Windows x64)"
+        description: "Build testclient launcher (Windows x64)"
         type: boolean
         default: true
       build_client:
-        description: "Build Horizon Client (Windows x64)"
+        description: "Build testclient game client (Windows x64)"
         type: boolean
         default: true
 
@@ -27,7 +27,7 @@ env:
 
 jobs:
   build-launcher:
-    name: Test Launcher (Windows x64)
+    name: testclient launcher (Windows x64)
     if: github.event_name == 'push' || inputs.build_launcher
     runs-on: windows-latest
     timeout-minutes: 90
@@ -46,48 +46,48 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: launcher
-          shared-key: test-launcher-windows-x64
+          shared-key: testclient-launcher-windows-x64
 
-      - name: Build Test Launcher (release)
+      - name: Build testclient launcher (release)
         run: cargo build --release --locked
 
-      - name: Package Test Launcher artifacts
+      - name: Package testclient launcher artifacts
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/horizon-launcher.exe dist/Test-Launcher.exe
-          Copy-Item target/release/horizon-launcher.exe dist/Test-Launcher-setup.exe
-          Compress-Archive -Path dist/Test-Launcher.exe -DestinationPath dist/test-launcher-windows-x64.zip -Force
+          Copy-Item target/release/horizon-launcher.exe dist/testclient-launcher.exe
+          Copy-Item target/release/horizon-launcher.exe dist/testclient-launcher-setup.exe
+          Compress-Archive -Path dist/testclient-launcher.exe -DestinationPath dist/testclient-launcher-windows-x64.zip -Force
 
-      - name: Upload Test Launcher artifact
+      - name: Upload testclient launcher artifact
         uses: actions/upload-artifact@v4
         with:
-          name: test-launcher-windows-x64
+          name: testclient-launcher-windows-x64
           path: |
-            launcher/dist/Test-Launcher.exe
-            launcher/dist/Test-Launcher-setup.exe
-            launcher/dist/test-launcher-windows-x64.zip
+            launcher/dist/testclient-launcher.exe
+            launcher/dist/testclient-launcher-setup.exe
+            launcher/dist/testclient-launcher-windows-x64.zip
 
-      - name: Publish Test Launcher to offline-latest release
+      - name: Publish testclient launcher to latest release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "offline-latest"
-          $notes = "Test Launcher & Horizon Client (Offline) built from commit ${{ github.sha }} (Windows x64)."
+          $tag = "latest-build"
+          $notes = "testclient built from commit ${{ github.sha }} (Windows x64)."
           $exists = $true
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { $exists = $false }
           if (-not $exists) {
-            gh release create $tag --title "Test Launcher & Client (Latest)" --notes $notes
+            gh release create $tag --title "testclient (Latest)" --notes $notes
           }
           gh release upload $tag `
-            dist/Test-Launcher.exe `
-            dist/Test-Launcher-setup.exe `
-            dist/test-launcher-windows-x64.zip `
+            dist/testclient-launcher.exe `
+            dist/testclient-launcher-setup.exe `
+            dist/testclient-launcher-windows-x64.zip `
             --clobber
 
   build-client:
-    name: Horizon Client (Windows x64)
+    name: testclient game client (Windows x64)
     if: github.event_name == 'push' || inputs.build_client
     runs-on: windows-latest
     timeout-minutes: 90
@@ -115,39 +115,39 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: horizon-client-windows-x64
+          shared-key: testclient-game-windows-x64
 
-      - name: Build horizon-official (client) and horizon-prepare
+      - name: Build testclient game binary and prepare tool
         run: cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-prepare --bin horizon-prepare
 
-      - name: Package Horizon Client artifacts
+      - name: Package testclient game artifacts
         run: |
-          New-Item -ItemType Directory -Force -Path dist/horizon-windows-x64 | Out-Null
-          Copy-Item target/release/horizon-official.exe dist/horizon-windows-x64/horizon-client.exe
-          Copy-Item target/release/horizon-prepare.exe dist/horizon-windows-x64/horizon-prepare.exe
-          Compress-Archive -Path dist/horizon-windows-x64/* -DestinationPath dist/horizon-client-windows-x64.zip -Force
+          New-Item -ItemType Directory -Force -Path dist/testclient-windows-x64 | Out-Null
+          Copy-Item target/release/horizon-official.exe dist/testclient-windows-x64/testclient.exe
+          Copy-Item target/release/horizon-prepare.exe dist/testclient-windows-x64/testclient-prepare.exe
+          Compress-Archive -Path dist/testclient-windows-x64/* -DestinationPath dist/testclient-windows-x64.zip -Force
 
-      - name: Upload Horizon Client artifact
+      - name: Upload testclient game artifact
         uses: actions/upload-artifact@v4
         with:
-          name: horizon-client-windows-x64
+          name: testclient-windows-x64
           path: |
-            dist/horizon-client-windows-x64.zip
-            dist/horizon-windows-x64/horizon-client.exe
+            dist/testclient-windows-x64.zip
+            dist/testclient-windows-x64/testclient.exe
 
-      - name: Publish Horizon Client to offline-latest release
+      - name: Publish testclient game to latest release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "offline-latest"
-          $notes = "Test Launcher & Horizon Client (Offline) built from commit ${{ github.sha }} (Windows x64)."
+          $tag = "latest-build"
+          $notes = "testclient built from commit ${{ github.sha }} (Windows x64)."
           $exists = $true
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { $exists = $false }
           if (-not $exists) {
-            gh release create $tag --title "Test Launcher & Client (Latest)" --notes $notes
+            gh release create $tag --title "testclient (Latest)" --notes $notes
           }
           gh release upload $tag `
-            dist/horizon-client-windows-x64.zip `
+            dist/testclient-windows-x64.zip `
             --clobber
