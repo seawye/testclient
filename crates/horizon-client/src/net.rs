@@ -3534,7 +3534,7 @@ mod tests {
             let error = result.err().unwrap();
             assert!(
                 error.text.starts_with(&format!(
-                    "This server runs {shown}; your game is Horizon {this}."
+                    "This server runs {shown}; your game is SCP: Am I Alive? {this}."
                 )),
                 "{}",
                 error.text

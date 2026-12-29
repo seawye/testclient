@@ -33,7 +33,7 @@ pub fn prepare() -> Startup {
         Ok((launch, options))
     })();
     let (launch, options) = result.unwrap_or_else(|error| {
-        eprintln!("Horizon: {error}");
+        eprintln!("SCP: Am I Alive?: {error}");
         std::process::exit(game::exit_code::USAGE);
     });
     let Some(options) = options else {
@@ -166,7 +166,7 @@ pub fn start<G>(
         );
     }
     // The log's first line names the build, so a bug report that carries the log says which one it was.
-    log::info!("Horizon {}", crash::version());
+    log::info!("SCP: Am I Alive? {}", crash::version());
     // The machine's power state, on its own thread at 1 Hz and never in the frame loop: the
     // window's tick says in the log what changed, and the graphics page says what the OS is
     // reporting about the machine (its energy saver, or a CPU held below full speed;
@@ -250,9 +250,9 @@ pub fn start<G>(
         let missing_mods = game::dedicated::is_missing_mods_refusal(error.as_ref());
         let usage = error.is::<game::UsageError>() || missing_mods;
         if is_convert {
-            eprintln!("Horizon: {error}");
+            eprintln!("SCP: Am I Alive?: {error}");
         } else if !missing_mods {
-            log::error!("Horizon: {error}");
+            log::error!("SCP: Am I Alive?: {error}");
         }
         logging::flush();
         // The report's path is the last line on stderr (crash::SAVED_LINE).
@@ -527,7 +527,7 @@ pub(crate) fn install_client_hooks() {
 fn raise_open_file_limit() {
     #[cfg(unix)]
     {
-        use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+        use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
         let limit = getrlimit(Resource::Nofile);
         let hard = if cfg!(target_os = "macos") {
             Some(limit.maximum.map_or(10_240, |h| h.min(10_240)))

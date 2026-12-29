@@ -195,16 +195,30 @@ impl Options {
         let installation_side = launch.installation_side();
         let jar_side = launch.jar_side();
         let LaunchArguments { context, rest } = launch;
-        let sibling = std::env::current_exe()?
+        let exe_dir = std::env::current_exe()?
             .parent()
             .ok_or("missing executable directory")?
-            .join("resources");
-        let mut o = Self {
-            resources: if sibling.join("horizon-resources.json").exists() {
-                sibling
+            .to_path_buf();
+        let sibling = exe_dir.join("resources");
+        let default_resources = if sibling.join("horizon-resources.json").exists() {
+            sibling
+        } else if exe_dir
+            .join("assets")
+            .join("horizon-resources.json")
+            .exists()
+        {
+            exe_dir.join("assets")
+        } else {
+            let local_default =
+                std::path::Path::new(".local/horizon-client").join(horizon_core::VANILLA_VERSION);
+            if local_default.join("horizon-resources.json").exists() {
+                local_default
             } else {
-                std::path::Path::new(".local/horizon-client").join(horizon_core::VANILLA_VERSION)
-            },
+                find_installed_resources().unwrap_or(local_default)
+            }
+        };
+        let mut o = Self {
+            resources: default_resources,
             distance: 12,
             distance_override: None,
             seed: None,
@@ -490,6 +504,54 @@ fn parse_convert_args(args: &[String], resources: &mut PathBuf) -> Result<Option
         keep_staging,
         server,
     }))
+}
+
+/// Fallback lookup for prepared resources in the launcher's versions directory
+/// when `scp-client.exe` is started directly without a sibling `resources/` folder.
+fn find_installed_resources() -> Option<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(dir) = std::env::var_os("APPDATA") {
+        roots.push(
+            std::path::PathBuf::from(dir)
+                .join("horizon-launcher")
+                .join("versions"),
+        );
+    }
+    if let Some(dir) = std::env::var_os("XDG_DATA_HOME") {
+        roots.push(
+            std::path::PathBuf::from(dir)
+                .join("horizon-launcher")
+                .join("versions"),
+        );
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = std::path::PathBuf::from(home);
+        roots.push(home.join(".local/share/horizon-launcher/versions"));
+        roots.push(home.join("Library/Application Support/horizon-launcher/versions"));
+    }
+    let mut candidates = Vec::new();
+    for versions_dir in roots {
+        let Ok(entries) = std::fs::read_dir(versions_dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let local_root = entry.path().join(".local").join("horizon-client");
+            let exact = local_root.join(horizon_core::VANILLA_VERSION);
+            if exact.join("horizon-resources.json").is_file() {
+                return Some(exact);
+            }
+            if let Ok(sub) = std::fs::read_dir(&local_root) {
+                for ver in sub.flatten() {
+                    let p = ver.path();
+                    if p.join("horizon-resources.json").is_file() {
+                        candidates.push(p);
+                    }
+                }
+            }
+        }
+    }
+    candidates.sort();
+    candidates.pop()
 }
 
 #[cfg(test)]

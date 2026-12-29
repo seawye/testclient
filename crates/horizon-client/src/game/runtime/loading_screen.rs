@@ -567,22 +567,21 @@ pub(super) fn missing_resources(
     if !root.join("horizon-resources.json").is_file() {
         let launcher = get.map_or(String::new(), |get| {
             format!(
-                "Horizon is started from its launcher: download it at {} (Download). It needs \
-                 your own Minecraft: Java Edition; the launcher signs you in and prepares the \
-                 game files.\nDevelopers: ",
+                "SCP: Am I Alive? is started from its launcher: download it at {} (Download).\n\
+                 Developers: ",
                 get.address
             )
         });
         return Some(format!(
-            "Horizon's prepared game files are missing: no horizon-resources.json in {}\n\
-             {launcher}horizon-prepare --prepare, or pass --resources <folder>",
+            "SCP: Am I Alive? game resources are missing: no horizon-resources.json in {}\n\
+             {launcher}place prepared resources/ beside scp-client.exe, or pass --resources <folder>",
             shown.display(),
         ));
     }
     damaged_prepared(root).map(|problem| {
         format!(
-            "Horizon's prepared game files are damaged: {problem} in {}\n\
-             Prepare them again with the launcher, or: horizon-prepare --prepare",
+            "SCP: Am I Alive? game resources are damaged: {problem} in {}\n\
+             Restore the resources/ folder or prepare again with the launcher",
             shown.display()
         )
     })
