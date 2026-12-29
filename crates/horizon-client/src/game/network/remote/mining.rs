@@ -284,6 +284,14 @@ impl Game<'_> {
     /// the hand (`LocalPlayer.itemUsed`) when it spent the held item or the
     /// player has infinite materials.
     pub(super) fn remote_use_block_body(&mut self, hand: Hand) -> bool {
+        if self.scp.active
+            && hand == Hand::Main
+            && let Some(hit) = self.pick()
+            && (self.scp.doors.contains_key(&hit.pos)
+                || self.scp.hud.is_some_and(|h| h.prompt_code != 0))
+        {
+            self.send_scp_door_interact(hit.pos, self.selected as u8);
+        }
         let before = self.with_hand(hand, |g| g.held().map(|s| s.count));
         let swings = self.swings_started;
         let done = self.remote_use_item_on(hand);

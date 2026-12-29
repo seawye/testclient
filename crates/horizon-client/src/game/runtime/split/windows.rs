@@ -540,7 +540,7 @@ impl<'a> Split<'a> {
                 // Its own title for a moment: `above_menu_bar` finds it by it.
                 Some((at, size)) => {
                     let attributes = attributes
-                        .with_title(format!("testclient {key}"))
+                        .with_title(format!("SCP: Am I Alive? {key}"))
                         .with_decorations(false)
                         .with_position(at)
                         .with_inner_size(size);
@@ -568,7 +568,7 @@ impl<'a> Split<'a> {
                             }
                         }
                     }
-                    .with_title("testclient")
+                    .with_title("SCP: Am I Alive?")
                 }
             };
             let made = event_loop
@@ -588,7 +588,7 @@ impl<'a> Split<'a> {
                 let _ = window.request_inner_size(size);
                 window.set_outer_position(at);
                 #[cfg(target_os = "macos")]
-                above_menu_bar(&format!("Horizon {key}"));
+                above_menu_bar(&format!("SCP: Am I Alive? {key}"));
             }
             match made {
                 Ok((window, compositor)) => {

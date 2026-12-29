@@ -41,6 +41,7 @@ pub fn resolve_server_addresses(host: &str, port: u16) -> Result<Vec<std::net::S
 }
 
 pub mod rsa;
+pub mod scp;
 pub mod secure_chat;
 pub mod server_status;
 pub mod servers;

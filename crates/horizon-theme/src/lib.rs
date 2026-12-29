@@ -14,6 +14,7 @@ pub const FONT: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
 pub mod glass;
 pub mod night;
+pub mod scp;
 
 /// The launcher's and the website's display face (headings, navigation, buttons, badges only):
 /// Pixelify Sans, bundled under the SIL Open Font License (`fonts/OFL-PixelifySans.txt`).
@@ -633,6 +634,8 @@ pub fn css() -> String {
         s.push_str(&if p.dark { night::NIGHT } else { night::DAWN }.css());
         // The launcher's glass look, the same in both appearances.
         s.push_str(&glass::Glass::default_look().css());
+        // Industrial dark cold SCP Foundation tokens.
+        s.push_str(&scp::css());
     };
     s.push_str(
         "/* Generated from crates/horizon-theme by `cargo run -p xtask -- tokens`; do not edit.\n   \

@@ -127,10 +127,12 @@ fn recover_issues(dir: &Path) -> [Option<crate::save::DatIssue>; 2] {
 // Cap live 208 KB atlas uploads to ~60 Hz on high-refresh monitors.
 const LIVE_UPLOAD_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
+#[allow(dead_code)]
 fn edition_rect(w: f32) -> [f32; 4] {
     [(w / 2.0).floor() - 64.0, 30.0 + 44.0 - 7.0, 128.0, 14.0]
 }
 
+#[allow(dead_code)]
 fn draw_minecraft_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, tint: u32) {
     batch.texture_blit_tinted(
         atlas,
@@ -142,6 +144,7 @@ fn draw_minecraft_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, tint: u32
     );
 }
 
+#[allow(dead_code)]
 fn draw_static_edition(atlas: &HudAtlas, batch: &mut HudBatch, rect: [f32; 4], tint: u32) {
     // The edition banner is generated in the atlas for Horizon's branding.
     batch.sprite_region_tinted(atlas, crate::title_edition::SPRITE, rect, 128.0, 16.0, tint);
@@ -150,12 +153,14 @@ fn draw_static_edition(atlas: &HudAtlas, batch: &mut HudBatch, rect: [f32; 4], t
 /// `LogoRenderer.extractRenderState`: the logo's top 44 of 64 rows, then the
 /// edition banner's top 14 of 16 rows overlapping its bottom by 7, both
 /// tinted `ARGB.white(alpha)`.
+#[allow(dead_code)]
 fn draw_logo(atlas: &HudAtlas, batch: &mut HudBatch, w: f32, tint: u32) {
     draw_minecraft_logo(atlas, batch, w, tint);
     draw_static_edition(atlas, batch, edition_rect(w), tint);
 }
 
 /// `ARGB.white(float)`: the alpha byte is `floor(alpha * 255)`, white RGB.
+#[allow(dead_code)]
 fn argb_white(alpha: f32) -> u32 {
     (((alpha * 255.0).floor() as u32) << 24) | 0x00FF_FFFF
 }
@@ -460,6 +465,8 @@ pub enum Mode {
     Onboarding(Onboarding),
     /// `BanNoticeScreens`: a ConfirmLinkScreen `Gui.addInitialScreens` queued.
     BanNotice(crate::ban_notice::Notice),
+    /// "SCP: Am I Alive?" client/protocol/GPU/asset diagnostics terminal.
+    Diagnostics,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -975,6 +982,7 @@ impl Mode {
             Self::MultiplayerWarning { .. } => "multiplayer_warning",
             Self::Onboarding(_) => "onboarding",
             Self::BanNotice(_) => "ban_notice",
+            Self::Diagnostics => "diagnostics",
         }
     }
 }
@@ -1295,6 +1303,7 @@ impl Title {
 
     /// The logo's tint for `fade`: opaque when the logo is kept through the
     /// fade, else `ARGB.white(fade)` (`LogoRenderer.extractRenderState`).
+    #[allow(dead_code)]
     fn logo_tint(&self, fade: f32) -> u32 {
         argb_white(if self.keep_logo_through_fade {
             1.0
@@ -1416,6 +1425,7 @@ impl Title {
         self.title_banner_parallax.set(enabled);
     }
 
+    #[allow(dead_code)]
     pub(super) fn draw_main_logo(
         &self,
         atlas: &HudAtlas,
@@ -1626,6 +1636,51 @@ impl Title {
         self.create_return_to_main = true;
         self.create_recreated = false;
         self.preparing = true;
+    }
+    /// Quick Connect: uses `last_server` if valid, else the top saved SCP server in
+    /// `servers.dat`, or opens Direct Connection when none is configured yet.
+    pub fn quick_connect_action(&mut self) -> Action {
+        let last = self.last_server.trim().to_owned();
+        if !last.is_empty() && horizon_protocol::servers::is_valid_address(&last) {
+            return self.direct_join(&last).unwrap_or(Action::None);
+        }
+        let saved = horizon_protocol::servers::load(&crate::multiplayer::servers_file(&self.saves));
+        if let Some(first) = saved
+            .into_iter()
+            .find(|entry| horizon_protocol::servers::is_valid_address(&entry.ip))
+        {
+            let address = crate::multiplayer::direct_address(&first.ip);
+            self.last_server = first.ip;
+            return Action::Connect {
+                address,
+                lan: false,
+                realm: false,
+                server_name: Some(first.name),
+            };
+        }
+        self.set_mode(Mode::Multiplayer(crate::multiplayer::Screen::direct()));
+        Action::None
+    }
+    /// Diagnostic telemetry text for the SCP Diagnostics screen and clipboard export.
+    pub fn diagnostics_report(&self) -> String {
+        let build = crate::build_mismatch::this_build();
+        let adapter = crate::gfx::adapter().map_or_else(
+            || "Adapter: pending initialization".to_owned(),
+            |a| format!("Adapter: {} ({}, {})", a.name, a.backend, a.kind),
+        );
+        format!(
+            "SCP: Am I Alive? Diagnostics\n\
+             Build: {build}\n\
+             Base Protocol: MC {} (Wire {})\n\
+             SCP Protocol: v{}.{} (Features 0x{:02X})\n\
+             {adapter}\n\
+             Assets: scp-core-assets (6 SCP entities, 16 items, 12 cues)",
+            horizon_core::VANILLA_VERSION,
+            horizon_protocol::PROTOCOL_VERSION,
+            horizon_protocol::scp::PROTOCOL_MAJOR,
+            horizon_protocol::scp::PROTOCOL_MINOR,
+            horizon_protocol::scp::ALL_FEATURES,
+        )
     }
     /// Direct Connection's Join for `address` (a native mod's `request_title`): None for an address it would not
     /// join; otherwise the address is kept as the last direct one and the join is the game's to run.
@@ -2947,6 +3002,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     join(&[&notice.title().plain(), &notice.message(now).plain()]),
                 )
             }
+            Mode::Diagnostics => ScreenInfo::new("diagnostics", "SCP: Am I Alive? Diagnostics"),
             Mode::Delete { world } => ScreenInfo::new(
                 "delete_world",
                 join(&[
@@ -3089,7 +3145,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
     /// Realms while multiplayer is off (drawn on the disabled buttons too).
     fn button_tooltip(&self, id: u8) -> Option<&'static str> {
         match (&self.mode, id) {
-            (Mode::Main, 4 | 8) if !self.allows_multiplayer => Some(self.multiplayer_disabled),
+            (Mode::Main, 4 | 9) if !self.allows_multiplayer => Some(self.multiplayer_disabled),
             (Mode::Main, 5) => Some("gui.friends.open.tooltip"),
             (Mode::Main, 6) | (Mode::Onboarding(_), onboarding::LANGUAGE) => {
                 Some("options.language.tooltip")
@@ -3345,7 +3401,17 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 }
             }
             (Mode::Main, Some(4)) => {
-                self.open_server_list();
+                self.open_multiplayer();
+                Action::None
+            }
+            (Mode::Main, Some(9)) => self.quick_connect_action(),
+            (Mode::Main, Some(11)) => {
+                self.set_mode(Mode::Diagnostics);
+                Action::None
+            }
+            (Mode::Diagnostics, Some(123)) => Action::CopyText(self.diagnostics_report()),
+            (Mode::Diagnostics, Some(124)) => {
+                self.set_mode(Mode::Main);
                 Action::None
             }
             (Mode::MultiplayerWarning { check }, Some(70)) => {
@@ -5726,13 +5792,7 @@ mod classic_tests {
         let title = Title::new(PathBuf::new(), root, "");
         title.edition_3d.borrow_mut().main_secs = 240.0;
         let mut default_off = HudBatch::scratch([1920, 1080]);
-        title.draw(
-            &atlas,
-            &mut default_off,
-            (1920.0, 200.0),
-            true,
-            &mut |_, _| {},
-        );
+        title.draw_main_logo(&atlas, &mut default_off, 1920.0, 1080.0, (1920.0, 200.0), u32::MAX);
         assert!(default_off.patches.is_empty());
         assert_eq!(default_off.vertices[6].uv, [0.0, 0.0]);
 
@@ -5741,7 +5801,7 @@ mod classic_tests {
         title.set_title_banner_parallax(true);
         let mut resting = HudBatch::scratch([1920, 1080]);
         let size = (resting.width, resting.height);
-        title.draw(&atlas, &mut resting, (1920.0, 200.0), true, &mut |_, _| {});
+        title.draw_main_logo(&atlas, &mut resting, size.0, size.1, (1920.0, 200.0), u32::MAX);
         assert!(resting.patches.is_empty());
         assert_eq!(resting.vertices[6].uv, [0.0, 0.0]);
 
@@ -5749,7 +5809,7 @@ mod classic_tests {
         title.edition_3d.borrow_mut().last_frame =
             Some(std::time::Instant::now() - std::time::Duration::from_secs(300));
         let mut returned = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut returned, (1920.0, 200.0), true, &mut |_, _| {});
+        title.draw_main_logo(&atlas, &mut returned, size.0, size.1, (1920.0, 200.0), u32::MAX);
         assert!(returned.patches.is_empty());
         assert!(title.edition_3d.borrow().main_secs < 1.0);
 
@@ -5762,7 +5822,7 @@ mod classic_tests {
         }
 
         let mut tilted = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut tilted, (1920.0, 200.0), true, &mut |_, _| {});
+        title.draw_main_logo(&atlas, &mut tilted, size.0, size.1, (1920.0, 200.0), u32::MAX);
         assert_eq!(tilted.patches.len(), 1);
         let patch = &tilted.patches[0];
         assert_eq!(
@@ -5790,7 +5850,7 @@ mod classic_tests {
         }
         crate::title_edition::reset_live_uploads();
         let mut rebuilt = HudBatch::scratch([1920, 1080]);
-        title.draw(&atlas, &mut rebuilt, (1920.0, 200.0), true, &mut |_, _| {});
+        title.draw_main_logo(&atlas, &mut rebuilt, size.0, size.1, (1920.0, 200.0), u32::MAX);
         assert_eq!(rebuilt.patches.len(), 1);
 
         // Custom packs (`edition_palette == None`) stay static even when Extra is enabled.
@@ -5803,7 +5863,7 @@ mod classic_tests {
             st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
         }
         let mut after = HudBatch::scratch([1920, 1080]);
-        custom.draw(&atlas, &mut after, (1920.0, 200.0), true, &mut |_, _| {});
+        custom.draw_main_logo(&atlas, &mut after, size.0, size.1, (1920.0, 200.0), u32::MAX);
         assert!(after.patches.is_empty());
     }
 }

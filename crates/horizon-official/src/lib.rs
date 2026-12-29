@@ -21,7 +21,7 @@ const PARTS: [&dyn Hooks; 7] = [
     &horizon_friends::game::HOOKS,
     // The official server in the player's server list.
     &horizon_official_servers::HOOKS,
-    // "Playing Horizon" on the player's Discord profile.
+    // "Playing SCP: Am I Alive?" on the player's Discord profile.
     &horizon_discord::HOOKS,
     // The player's own name over their head in third person (docs/extras.md).
     &horizon_name_tag::HOOKS,
@@ -82,7 +82,7 @@ pub fn register() {
     for result in late.chain(PAGES.into_iter().map(pages::register)) {
         if let Err(e) = result {
             // The executable registered after starting the game: a bug, not a player's problem.
-            log::warn!("Horizon: an in-game part did not register: {e}");
+            log::warn!("SCP: Am I Alive?: an in-game part did not register: {e}");
         }
     }
 }

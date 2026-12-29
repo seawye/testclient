@@ -26,7 +26,7 @@ fn hovered_buttons_ask_for_the_hand_or_not_allowed() {
         crate::widgets::take_cursor()
     };
     assert_eq!(
-        cursor_over(&f.title, Some("Singleplayer")),
+        cursor_over(&f.title, Some("Local Training / Sandbox")),
         Cursor::PointingHand
     );
     assert_eq!(cursor_over(&f.title, None), Cursor::Arrow);

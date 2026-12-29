@@ -90,6 +90,7 @@ impl Game<'_> {
         if let Some(r) = &self.remote {
             r.session.send_far_terrain();
         }
+        self.tick_scp_reports();
         // Minecraft.tick sends this even when the player cannot tick yet,
         // including while waiting for chunks. Keep it outside early returns.
         if self.remote.as_ref().is_some_and(Remote::has_level) {
@@ -590,6 +591,100 @@ impl Game<'_> {
                 horizon_client::motion::MotionEvent::Fall(event) => self.block_fall(event),
                 _ => {}
             }
+        }
+    }
+
+    /// Emit coalesced (`<= 5 Hz`) `BlinkReport` and `LookAtReport` packets when connected
+    /// to an active "SCP: Am I Alive?" server.
+    pub(super) fn tick_scp_reports(&mut self) {
+        if !self.scp.active {
+            return;
+        }
+        let now = Instant::now();
+        let blink_ms = self.scp.hud.map_or(3800, |h| h.blink_ms);
+        let blinking = blink_ms == 0;
+        if let Some(bytes) = self.scp.next_blink_report(now, blinking, blink_ms)
+            && let Some(r) = &self.remote
+        {
+            r.session
+                .send_scp_payload(horizon_protocol::scp::CHANNEL_ENTITY, bytes);
+        }
+
+        if let Some(player) = &self.player
+            && !self.scp.entities.is_empty()
+        {
+            let (yaw_rad, pitch_rad) = (self.yaw.to_radians(), self.pitch.to_radians());
+            let (sin_y, cos_y) = yaw_rad.sin_cos();
+            let (sin_p, cos_p) = pitch_rad.sin_cos();
+            let look = glam::DVec3::new(
+                f64::from(-sin_y * cos_p),
+                f64::from(-sin_p),
+                f64::from(cos_y * cos_p),
+            );
+            let eye = glam::DVec3::new(
+                player.position.x,
+                player.position.y + f64::from(self.eye),
+                player.position.z,
+            );
+            let mut best: Option<([u8; 16], f32)> = None;
+            for ent in self.scp.entities.values() {
+                let target = glam::DVec3::new(ent.x, ent.y + 1.4, ent.z) - eye;
+                let dist_sq = target.length_squared();
+                if !(0.01..=2304.0).contains(&dist_sq) {
+                    continue;
+                }
+                let cos_angle = (look.dot(target) / dist_sq.sqrt()) as f32;
+                if cos_angle >= 0.65 && best.is_none_or(|(_, b)| cos_angle > b) {
+                    best = Some((ent.uuid, cos_angle));
+                }
+            }
+            if let Some((target_uuid, angle_cos)) = best
+                && let Some(bytes) = self.scp.next_look_at_report(now, target_uuid, angle_cos)
+                && let Some(r) = &self.remote
+            {
+                r.session
+                    .send_scp_payload(horizon_protocol::scp::CHANNEL_ENTITY, bytes);
+            }
+        }
+    }
+
+    pub(in crate::game) fn send_scp_radio_control(
+        &mut self,
+        power: bool,
+        channel: horizon_protocol::scp::RadioChannel,
+        ptt_mode: u8,
+    ) {
+        if let Some(bytes) = self.scp.encode_radio_control(power, channel, ptt_mode)
+            && let Some(r) = &self.remote
+        {
+            r.session
+                .send_scp_payload(horizon_protocol::scp::CHANNEL_COMMS, bytes);
+        }
+    }
+
+    pub(in crate::game) fn send_scp_door_interact(&mut self, pos: [i32; 3], keycard_slot: u8) {
+        if let Some(bytes) = self.scp.encode_door_interact(pos, keycard_slot)
+            && let Some(r) = &self.remote
+        {
+            r.session
+                .send_scp_payload(horizon_protocol::scp::CHANNEL_FACILITY, bytes);
+        }
+    }
+
+    pub(in crate::game) fn send_scp_use_item(
+        &mut self,
+        slot: u8,
+        item_kind: horizon_protocol::scp::ScpItemKind,
+        target_pos: Option<[i32; 3]>,
+        target_entity: Option<[u8; 16]>,
+    ) {
+        if let Some(bytes) =
+            self.scp
+                .encode_use_scp_item(slot, item_kind, target_pos, target_entity)
+            && let Some(r) = &self.remote
+        {
+            r.session
+                .send_scp_payload(horizon_protocol::scp::CHANNEL_ITEMS, bytes);
         }
     }
 }
