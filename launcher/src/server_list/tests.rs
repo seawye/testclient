@@ -388,8 +388,11 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 fn the_official_address_comes_from_links_json() {
     // The defaults: the new host, and the old one to move from.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playhorizon.dev");
-    assert_eq!(defaults.official_server_previous, ["horizon.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "127.0.0.1:25565");
+    assert_eq!(
+        defaults.official_server_previous,
+        ["play.playhorizon.dev", "horizon.bunchy7s.dev"]
+    );
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);

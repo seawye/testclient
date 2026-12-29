@@ -12,7 +12,7 @@
 //! unsigned. Its tag (`imported-<date>-<sha>`) is no release's, so no update replaces it, prunes
 //! it or moves the selection off it.
 
-use crate::backend::{self, CLIENT};
+use crate::backend::{self, CLIENT, LEGACY_CLIENT};
 use crate::i18n::{tr, trf};
 use crate::native_mods::{self, Target};
 use horizon_port_pack::zip_intake::{self, Archive};
@@ -185,7 +185,9 @@ fn read_program(path: &Path, file: &str) -> Result<Vec<u8>, String> {
         Ok(zip) => zip,
         // A download cut short, say.
         Err(e) if lower.ends_with(".zip") => return Err(format!("{file}: {e}")),
-        Err(_) if !lower.starts_with("horizon-client") => return Err(not_a_game(file)),
+        Err(_) if !lower.starts_with("scp-client") && !lower.starts_with("horizon-client") => {
+            return Err(not_a_game(file));
+        }
         Err(_) => return read_at_most(open()?, file),
     };
     from_zip(zip, file, true)
@@ -214,7 +216,7 @@ fn from_zip<R: Read + Seek>(
         if !entry.is_file() {
             continue;
         }
-        if name == CLIENT {
+        if name == CLIENT || name == LEGACY_CLIENT {
             return read_at_most(entry, file);
         }
         if nested
@@ -243,9 +245,11 @@ fn from_tar(from: impl Read, file: &str) -> Result<Vec<u8>, String> {
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(from));
     for entry in tar.entries().map_err(|e| format!("{file}: {e}"))? {
         let entry = entry.map_err(|e| format!("{file}: {e}"))?;
-        let named = entry
-            .path()
-            .is_ok_and(|p| p.file_name() == Some(std::ffi::OsStr::new(CLIENT)));
+        let named = entry.path().is_ok_and(|p| {
+            let f = p.file_name();
+            f == Some(std::ffi::OsStr::new(CLIENT))
+                || f == Some(std::ffi::OsStr::new(LEGACY_CLIENT))
+        });
         if named && entry.header().entry_type().is_file() {
             return read_at_most(entry, file);
         }
