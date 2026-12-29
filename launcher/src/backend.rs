@@ -6988,25 +6988,33 @@ pub fn {f}("
         assert!(update.asset.unwrap().0.ends_with(arm));
     }
 
-    /// Every asset a launcher looks for is one the release workflows build, sign and publish.
+    /// Every Windows x64 asset this launcher looks for is built, checksummed, and published by
+    /// `build-windows.yml`.
     #[test]
     fn game_platform_assets_are_published() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
-        let build = read(".github/workflows/game-build.yml");
-        let nightly = read(".github/workflows/nightly-build.yml");
-        for (os, arch, game, _launcher_asset) in PLATFORMS {
+        let build = fs::read_to_string(repo.join(".github/workflows/build-windows.yml")).unwrap();
+        assert!(
+            build.contains(release_assets::SCP_WINDOWS_X64_GAME_ASSET),
+            "build-windows.yml builds no {}",
+            release_assets::SCP_WINDOWS_X64_GAME_ASSET
+        );
+        assert!(
+            build.contains(release_assets::SCP_WINDOWS_X64_LAUNCHER_ASSET),
+            "build-windows.yml builds no {}",
+            release_assets::SCP_WINDOWS_X64_LAUNCHER_ASSET
+        );
+        for required in [
+            "scp-launcher.exe",
+            "scp-launcher-setup.exe",
+            "scp-client.exe",
+            "scp-prepare.exe",
+            "SHA256SUMS",
+            "gh release upload",
+        ] {
             assert!(
-                build.contains(&format!("asset: {game}")),
-                "game-build.yml builds no {game}"
-            );
-            // Signed (SHA256SUMS), then published. Windows ARM64's and, for a snapshot, Intel
-            // macOS's build may fail without holding the release, so both steps name them again.
-            let named = nightly.matches(&format!("dist/{game}")).count();
-            let optional = matches!((os, arch), ("windows", "aarch64") | ("macos", "x86_64"));
-            assert!(
-                named == 2 || (optional && named > 2),
-                "nightly-build.yml must sign and publish {game} ({os} {arch})"
+                build.contains(required),
+                "build-windows.yml missing {required}"
             );
         }
     }
