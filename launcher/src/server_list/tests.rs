@@ -261,12 +261,13 @@ fn the_official_server_is_put_on_top_once() {
     add_official_default(&home).unwrap();
     assert_eq!(ips(&home), ["friends.example:25570"]);
     // Already there under the player's own name and spelling: not duplicated.
+    let present = address.strip_suffix(":25565").unwrap_or(address);
     let home = scratch("official-present");
     let mut list = List::load(&home);
-    list.add("SMP", "Play.PlayHorizon.dev:25565").unwrap();
+    list.add("SMP", present).unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["Play.PlayHorizon.dev:25565"]);
+    assert_eq!(ips(&home), [present]);
     // A list that can't be read is left alone, and offered again once it can be.
     let home = scratch("official-broken");
     fs::write(home.join(FILE), b"not nbt").unwrap();
@@ -336,10 +337,7 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     let home = scratch("moved-present");
     offered_at(
         &home,
-        &[
-            ("Old", "horizon.bunchy7s.dev"),
-            ("New", "play.playhorizon.dev"),
-        ],
+        &[("Old", "horizon.bunchy7s.dev"), ("New", new)],
         "horizon.bunchy7s.dev",
     );
     add_official_default(&home).unwrap();
@@ -388,8 +386,11 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 fn the_official_address_comes_from_links_json() {
     // The defaults: the new host, and the old one to move from.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playhorizon.dev");
-    assert_eq!(defaults.official_server_previous, ["horizon.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "127.0.0.1:25565");
+    assert_eq!(
+        defaults.official_server_previous,
+        ["play.playhorizon.dev", "horizon.bunchy7s.dev"]
+    );
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);

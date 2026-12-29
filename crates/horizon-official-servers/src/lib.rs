@@ -52,8 +52,11 @@ pub fn update(game_dir: &Path) {
     }
 }
 
-/// Horizon's official survival server: a name and an address like any entry.
-pub const OFFICIAL_SERVER: (&str, &str) = ("Horizon Official", horizon_addresses::OFFICIAL_SERVER);
+/// SCP: Am I Alive?'s official server: a name and an address like any entry.
+pub const OFFICIAL_SERVER: (&str, &str) = (
+    "SCP: Am I Alive? Official",
+    horizon_addresses::OFFICIAL_SERVER,
+);
 /// Beside servers.dat once the official server was offered, so a player who
 /// deletes it never gets it back: the address offered, so a new one moves the
 /// list once. The launcher writes the same file.
@@ -190,13 +193,14 @@ mod tests {
         // Once only: a second start adds nothing.
         add_official_server(&dir).unwrap();
         assert_eq!(ips(), [address, "127.0.0.1:2", "example.org"]);
-        // Already there under the player's own name and spelling: not duplicated.
-        fresh(&[
-            ServerEntry::new("SMP", "Play.PlayHorizon.dev:25565"),
-            mine[0].clone(),
-        ]);
+        // Already there under the player's own name and spelling (no port: the default 25565):
+        // not duplicated.
+        let spelled = address
+            .strip_suffix(":25565")
+            .expect("the official address names the default port");
+        fresh(&[ServerEntry::new("SMP", spelled), mine[0].clone()]);
         add_official_server(&dir).unwrap();
-        assert_eq!(ips(), ["Play.PlayHorizon.dev:25565", "127.0.0.1:2"]);
+        assert_eq!(ips(), [spelled, "127.0.0.1:2"]);
         // Deleted by the player: never back.
         fresh(&mine);
         add_official_server(&dir).unwrap();
@@ -225,7 +229,7 @@ mod tests {
         // The game added it: it goes, the rest stays in order, and only once.
         fresh(
             &[
-                ServerEntry::new("Horizon Official", official),
+                ServerEntry::new("SCP: Am I Alive? Official", official),
                 added.clone(),
                 ServerEntry::new("Mine", "127.0.0.1:2"),
             ],

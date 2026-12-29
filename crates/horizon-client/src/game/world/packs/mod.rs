@@ -608,6 +608,7 @@ impl Game<'_> {
         self.skin_downloads
             .borrow_mut()
             .set_resource_root(self.pack.source.clone());
+        self.scp_assets.reload_from_source(Some(&self.pack.source));
         self.maps.slots.forget();
         self.map_patches.clear();
         self.text_patches.get_mut().clear();

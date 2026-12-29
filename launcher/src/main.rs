@@ -82,7 +82,6 @@ mod notes_cache;
 mod owner_page;
 mod packs_page;
 mod pad_nav;
-mod partner;
 mod perf;
 mod picture_cache;
 mod plate;
@@ -818,8 +817,8 @@ fn page_after_startup(page: Page, data_folder_failed: bool) -> Page {
 fn menus() -> Vec<Menu> {
     vec![
         Menu {
-            name: "testclient".into(),
-            items: vec![MenuItem::action(tr("Quit testclient"), Quit)],
+            name: "SCP: Am I Alive?".into(),
+            items: vec![MenuItem::action(tr("Quit SCP: Am I Alive?"), Quit)],
             disabled: false,
         },
         Menu {
@@ -1236,10 +1235,10 @@ mod tests {
     #[test]
     fn the_app_menu_has_quit() {
         let menus = super::menus();
-        assert_eq!(menus[0].name, "testclient");
+        assert_eq!(menus[0].name, "SCP: Am I Alive?");
         assert!(matches!(
             &menus[0].items[0],
-            gpui::MenuItem::Action { name, .. } if name == "Quit testclient"
+            gpui::MenuItem::Action { name, .. } if name == "Quit SCP: Am I Alive?"
         ));
     }
 

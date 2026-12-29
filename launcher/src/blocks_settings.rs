@@ -752,7 +752,7 @@ impl Launcher {
         let t = self.theme;
         let focused = self.offline_name_focused;
         let glass = glass_ui::flat();
-        let placeholder = "PlayerName";
+        let placeholder = "Operator_01";
         let field = div()
             .id("offline-name-input")
             .track_focus(&self.offline_name_focus)
@@ -820,12 +820,7 @@ impl Launcher {
                     .child(add_btn),
             )
             .when_some(self.offline_name_error.clone(), |col, err| {
-                col.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(t.danger)
-                        .child(err),
-                )
+                col.child(div().text_size(px(12.)).text_color(t.danger).child(err))
             })
     }
 
@@ -838,10 +833,10 @@ impl Launcher {
         let offline_controls = self.offline_account_controls(cx);
         rows = rows.child(index_row(
             n,
-            tr("Offline account"),
+            tr("Offline / Dev Profile"),
             Some(
                 div()
-                    .child(tr("Play singleplayer, LAN and offline-mode servers with any nickname."))
+                    .child(tr("Play singleplayer, LAN and facility servers with a 3–16 character nickname."))
                     .into_any_element(),
             ),
             Some(offline_controls.into_any_element()),

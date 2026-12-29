@@ -1,0 +1,247 @@
+# SCP: Am I Alive? — Asset Manifest (`assets/scp/manifest.toml`)
+# Clean-room entity models, textures, keyframe animation cues, and client-side
+# audio descriptors for SCP Foundation anomalies and tactical equipment.
+# Note: All `.ogg` audio files reside solely in the client asset tree (`testclient`).
+
+schema_version = 1
+pack_id = "scp-core-assets"
+
+[[entities]]
+id = "scp:scp173"
+display_name = "SCP-173 (The Sculpture)"
+model = "assets/scp/models/entity/scp173.obj"
+texture = "assets/scp/textures/entity/scp173.png"
+width = 0.72
+height = 2.05
+
+[[entities]]
+id = "scp:scp096"
+display_name = "SCP-096 (The Shy Guy)"
+model = "assets/scp/models/entity/scp096.obj"
+texture = "assets/scp/textures/entity/scp096.png"
+width = 0.68
+height = 2.38
+
+[[entities]]
+id = "scp:scp049"
+display_name = "SCP-049 (The Plague Doctor)"
+model = "assets/scp/models/entity/scp049.obj"
+texture = "assets/scp/textures/entity/scp049.png"
+width = 0.65
+height = 1.92
+
+[[entities]]
+id = "scp:scp106"
+display_name = "SCP-106 (The Old Man)"
+model = "assets/scp/models/entity/scp106.obj"
+texture = "assets/scp/textures/entity/scp106.png"
+width = 0.68
+height = 1.88
+
+[[entities]]
+id = "scp:scp939"
+display_name = "SCP-939 (With Many Voices)"
+model = "assets/scp/models/entity/scp939.obj"
+texture = "assets/scp/textures/entity/scp939.png"
+width = 0.95
+height = 1.35
+
+[[entities]]
+id = "scp:scp049_2"
+display_name = "SCP-049-2 (Cured Instance)"
+model = "assets/scp/models/entity/scp049_2.obj"
+texture = "assets/scp/textures/entity/scp049_2.png"
+width = 0.62
+height = 1.82
+
+[[items]]
+id = "scp:keycard"
+display_name = "Foundation Keycard"
+model = "assets/scp/models/item/keycard.obj"
+texture = "assets/scp/textures/item/keycard.png"
+
+[[items]]
+id = "scp:medkit"
+display_name = "Field Medkit"
+model = "assets/scp/models/item/medkit.obj"
+texture = "assets/scp/textures/item/medkit.png"
+
+[[items]]
+id = "scp:painkillers"
+display_name = "Analgesic Painkillers"
+model = "assets/scp/models/item/painkillers.obj"
+texture = "assets/scp/textures/item/painkillers.png"
+
+[[items]]
+id = "scp:adrenaline"
+display_name = "Adrenaline Injector"
+model = "assets/scp/models/item/adrenaline.obj"
+texture = "assets/scp/textures/item/adrenaline.png"
+
+[[items]]
+id = "scp:scp500"
+display_name = "SCP-500 (Panacea)"
+model = "assets/scp/models/item/scp500.obj"
+texture = "assets/scp/textures/item/scp500.png"
+
+[[items]]
+id = "scp:flashlight"
+display_name = "Tactical Flashlight"
+model = "assets/scp/models/item/flashlight.obj"
+texture = "assets/scp/textures/item/flashlight.png"
+
+[[items]]
+id = "scp:radio"
+display_name = "Shortwave Tactical Radio"
+model = "assets/scp/models/item/radio.obj"
+texture = "assets/scp/textures/item/radio.png"
+
+[[items]]
+id = "scp:com15"
+display_name = "COM-15 Sidearm"
+model = "assets/scp/models/item/com15.obj"
+texture = "assets/scp/textures/item/com15.png"
+
+[[items]]
+id = "scp:fsp9"
+display_name = "FSP-9 Submachine Gun"
+model = "assets/scp/models/item/fsp9.obj"
+texture = "assets/scp/textures/item/fsp9.png"
+
+[[items]]
+id = "scp:crossvec"
+display_name = "MTF Crossvec SMG"
+model = "assets/scp/models/item/crossvec.obj"
+texture = "assets/scp/textures/item/crossvec.png"
+
+[[items]]
+id = "scp:e11sr"
+display_name = "MTF-E11-SR Rifle"
+model = "assets/scp/models/item/e11sr.obj"
+texture = "assets/scp/textures/item/e11sr.png"
+
+[[items]]
+id = "scp:logicer"
+display_name = "Chaos Logicer LMG"
+model = "assets/scp/models/item/logicer.obj"
+texture = "assets/scp/textures/item/logicer.png"
+
+[[items]]
+id = "scp:scp018"
+display_name = "SCP-018 (Super Ball)"
+model = "assets/scp/models/item/scp018.obj"
+texture = "assets/scp/textures/item/scp018.png"
+
+[[items]]
+id = "scp:scp268"
+display_name = "SCP-268 (Cap of Neglect)"
+model = "assets/scp/models/item/scp268.obj"
+texture = "assets/scp/textures/item/scp268.png"
+
+[[items]]
+id = "scp:scp207"
+display_name = "SCP-207"
+model = "assets/scp/models/item/scp207.obj"
+texture = "assets/scp/textures/item/scp207.png"
+
+[[items]]
+id = "scp:micro_hid"
+display_name = "Micro-HID"
+model = "assets/scp/models/item/micro_hid.obj"
+texture = "assets/scp/textures/item/micro_hid.png"
+
+[[sounds]]
+id = "scp:173.scrape"
+ogg = "assets/scp/sounds/scp173_scrape.ogg"
+volume = 1.0
+pitch = 0.85
+attenuation_blocks = 24.0
+cue_hz = 110.0
+
+[[sounds]]
+id = "scp:173.snap"
+ogg = "assets/scp/sounds/scp173_snap.ogg"
+volume = 1.0
+pitch = 1.0
+attenuation_blocks = 28.0
+cue_hz = 185.0
+
+[[sounds]]
+id = "scp:096.cry"
+ogg = "assets/scp/sounds/scp096_cry.ogg"
+volume = 0.85
+pitch = 1.0
+attenuation_blocks = 40.0
+cue_hz = 320.0
+
+[[sounds]]
+id = "scp:096.scream"
+ogg = "assets/scp/sounds/scp096_scream.ogg"
+volume = 1.0
+pitch = 1.05
+attenuation_blocks = 64.0
+cue_hz = 620.0
+
+[[sounds]]
+id = "scp:049.speak"
+ogg = "assets/scp/sounds/scp049_speak.ogg"
+volume = 0.9
+pitch = 0.9
+attenuation_blocks = 20.0
+cue_hz = 145.0
+
+[[sounds]]
+id = "scp:106.emerge"
+ogg = "assets/scp/sounds/scp106_emerge.ogg"
+volume = 0.95
+pitch = 0.7
+attenuation_blocks = 28.0
+cue_hz = 75.0
+
+[[sounds]]
+id = "scp:939.growl"
+ogg = "assets/scp/sounds/scp939_growl.ogg"
+volume = 0.9
+pitch = 0.8
+attenuation_blocks = 30.0
+cue_hz = 95.0
+
+[[sounds]]
+id = "scp:door.keycard_ok"
+ogg = "assets/scp/sounds/door_keycard_ok.ogg"
+volume = 0.75
+pitch = 1.0
+attenuation_blocks = 12.0
+cue_hz = 880.0
+
+[[sounds]]
+id = "scp:door.keycard_deny"
+ogg = "assets/scp/sounds/door_keycard_deny.ogg"
+volume = 0.75
+pitch = 1.0
+attenuation_blocks = 12.0
+cue_hz = 260.0
+
+[[sounds]]
+id = "scp:warhead.siren"
+ogg = "assets/scp/sounds/warhead_siren.ogg"
+volume = 1.0
+pitch = 1.0
+attenuation_blocks = 128.0
+cue_hz = 440.0
+
+[[sounds]]
+id = "scp:radio.squelch"
+ogg = "assets/scp/sounds/radio_squelch.ogg"
+volume = 0.65
+pitch = 1.0
+attenuation_blocks = 8.0
+cue_hz = 1120.0
+
+[[sounds]]
+id = "scp:microhid.charge"
+ogg = "assets/scp/sounds/microhid_charge.ogg"
+volume = 1.0
+pitch = 1.0
+attenuation_blocks = 36.0
+cue_hz = 520.0

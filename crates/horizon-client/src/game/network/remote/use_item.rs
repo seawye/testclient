@@ -11,6 +11,13 @@ impl Game<'_> {
         let Some(held) = self.with_hand(hand, |g| g.held().cloned()) else {
             return false;
         };
+        if self.scp.active && hand == Hand::Main {
+            if let Some(kind) = horizon_client_render::scp_models::scp_item_kind_from_id(&held.item)
+            {
+                let target_pos = self.pick().map(|h| h.pos);
+                self.send_scp_use_item(self.selected as u8, kind, target_pos, None);
+            }
+        }
         // Client-owned input items use mod_use_start instead of server item use.
         if self.native_input.claimant(&held.item).is_some() {
             return false;

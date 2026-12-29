@@ -521,12 +521,16 @@ impl Game<'_> {
                 eye[1].floor() as i32,
                 eye[2].floor() as i32,
             );
-            self.submit_item_world(
-                &state,
+            let packed_light = block_entity_render::vertex_light(light);
+            if !self.try_scp_held_item_geometry(
+                &stack.item,
                 m,
-                block_entity_render::vertex_light(light),
+                packed_light,
+                state.layers.is_empty(),
                 &mut out,
-            );
+            ) {
+                self.submit_item_world(&state, m, packed_light, &mut out);
+            }
         }
         // The hand has its own submit storage, which never uses improved
         // transparency (`LevelRenderer` alone calls `setUseImprovedTransparency`):

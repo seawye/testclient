@@ -617,6 +617,23 @@ impl Game<'_> {
                     g.draw_subtitles(batch);
                 });
             }
+            if self.scp.active && !self.overlay_holds_view() {
+                let listener = self
+                    .player
+                    .as_ref()
+                    .map(|p| ([p.position.x, p.position.y, p.position.z], self.yaw));
+                let snap = self
+                    .scp
+                    .hud_snapshot_at(std::time::Instant::now(), listener);
+                horizon_client_render::scp_hud::draw_scp_hud(
+                    batch,
+                    &self.gui.atlas,
+                    wi,
+                    hi,
+                    &snap,
+                    &mut glyph_scratch,
+                );
+            }
         } else if subtitles == Subtitles::Deferred {
             // F1 hid the HUD, but an in-game screen still shows the subtitles.
             self.gui_layer("minecraft:subtitle_overlay", batch, |g, batch| {

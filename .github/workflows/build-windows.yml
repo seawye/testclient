@@ -1,16 +1,16 @@
-name: Build testclient (Windows x64)
+name: Build SCP Client & Launcher (Windows x64)
 
 on:
   push:
-    branches: [main]
+    branches: [main, "scp/**"]
   workflow_dispatch:
     inputs:
       build_launcher:
-        description: "Build testclient launcher (Windows x64)"
+        description: "Build SCP launcher (Windows x64)"
         type: boolean
         default: true
       build_client:
-        description: "Build testclient game client (Windows x64)"
+        description: "Build SCP game client (Windows x64)"
         type: boolean
         default: true
 
@@ -26,8 +26,61 @@ env:
   RUSTFLAGS: "-C target-feature=+crt-static"
 
 jobs:
+  verify-tests:
+    name: Verify Tests & Checks
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/scp/')) || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read Rust version
+        id: rust
+        run: |
+          $ver = (Get-Content tools/ci/rust-version -Raw).Trim()
+          if (-not $ver) { $ver = "stable" }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          components: rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            launcher
+          shared-key: scp-verify-tests-windows-x64
+
+      - name: Check layers and built-in addresses
+        run: |
+          python tools/check_layers.py
+          python tools/check_addresses.py
+
+      - name: Check launcher formatting
+        run: cargo fmt --manifest-path launcher/Cargo.toml -- --check
+
+      - name: Run SCP protocol, theme, asset & platform tests
+        run: cargo test --locked --lib -p horizon-theme -p horizon-protocol -p horizon-assets -p horizon-addresses -p horizon-release-sign -p horizon-official-servers -p horizon-discord
+
+      - name: Run SCP render, title & net tests
+        run: |
+          cargo test --locked --lib -p horizon-client-render scp_
+          cargo test --locked --lib -p horizon-client-lib title::tests
+          cargo test --locked --lib -p horizon-client-lib scp_net
+
+      - name: Run launcher unit tests
+        run: cargo test --manifest-path launcher/Cargo.toml --locked --lib
+
   build-launcher:
-    name: testclient launcher (Windows x64)
+    name: SCP Launcher (Windows x64)
     if: github.event_name == 'push' || inputs.build_launcher
     runs-on: windows-latest
     timeout-minutes: 90
@@ -46,48 +99,29 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: launcher
-          shared-key: testclient-launcher-windows-x64
+          shared-key: scp-launcher-windows-x64
 
-      - name: Build testclient launcher (release)
+      - name: Build SCP launcher (release)
         run: cargo build --release --locked
 
-      - name: Package testclient launcher artifacts
+      - name: Package SCP launcher artifacts
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/horizon-launcher.exe dist/testclient-launcher.exe
-          Copy-Item target/release/horizon-launcher.exe dist/testclient-launcher-setup.exe
-          Compress-Archive -Path dist/testclient-launcher.exe -DestinationPath dist/testclient-launcher-windows-x64.zip -Force
+          Copy-Item target/release/horizon-launcher.exe dist/scp-launcher.exe
+          Copy-Item target/release/horizon-launcher.exe dist/scp-launcher-setup.exe
+          Compress-Archive -Path dist/scp-launcher.exe -DestinationPath dist/scp-launcher-windows-x64.zip -Force
 
-      - name: Upload testclient launcher artifact
+      - name: Upload SCP launcher artifact
         uses: actions/upload-artifact@v4
         with:
-          name: testclient-launcher-windows-x64
+          name: scp-launcher-windows-x64
           path: |
-            launcher/dist/testclient-launcher.exe
-            launcher/dist/testclient-launcher-setup.exe
-            launcher/dist/testclient-launcher-windows-x64.zip
-
-      - name: Publish testclient launcher to latest release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = "latest-build"
-          $notes = "testclient built from commit ${{ github.sha }} (Windows x64)."
-          $exists = $true
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -ne 0) { $exists = $false }
-          if (-not $exists) {
-            gh release create $tag --title "testclient (Latest)" --notes $notes
-          }
-          gh release upload $tag `
-            dist/testclient-launcher.exe `
-            dist/testclient-launcher-setup.exe `
-            dist/testclient-launcher-windows-x64.zip `
-            --clobber
+            launcher/dist/scp-launcher.exe
+            launcher/dist/scp-launcher-setup.exe
+            launcher/dist/scp-launcher-windows-x64.zip
 
   build-client:
-    name: testclient game client (Windows x64)
+    name: SCP Game Client (Windows x64)
     if: github.event_name == 'push' || inputs.build_client
     runs-on: windows-latest
     timeout-minutes: 90
@@ -115,39 +149,91 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: testclient-game-windows-x64
+          shared-key: scp-game-windows-x64
 
-      - name: Build testclient game binary and prepare tool
+      - name: Build SCP game client and prepare tool
         run: cargo build --release --locked -p horizon-official --bin horizon-official -p horizon-prepare --bin horizon-prepare
 
-      - name: Package testclient game artifacts
+      - name: Package SCP game artifacts
         run: |
-          New-Item -ItemType Directory -Force -Path dist/testclient-windows-x64 | Out-Null
-          Copy-Item target/release/horizon-official.exe dist/testclient-windows-x64/testclient.exe
-          Copy-Item target/release/horizon-prepare.exe dist/testclient-windows-x64/testclient-prepare.exe
-          Compress-Archive -Path dist/testclient-windows-x64/* -DestinationPath dist/testclient-windows-x64.zip -Force
+          New-Item -ItemType Directory -Force -Path dist/scp-windows-x64 | Out-Null
+          Copy-Item target/release/horizon-official.exe dist/scp-windows-x64/scp-client.exe
+          Copy-Item target/release/horizon-prepare.exe dist/scp-windows-x64/scp-prepare.exe
+          Compress-Archive -Path dist/scp-windows-x64/* -DestinationPath dist/scp-windows-x64.zip -Force
 
-      - name: Upload testclient game artifact
+      - name: Upload SCP game artifact
         uses: actions/upload-artifact@v4
         with:
-          name: testclient-windows-x64
+          name: scp-windows-x64
           path: |
-            dist/testclient-windows-x64.zip
-            dist/testclient-windows-x64/testclient.exe
+            dist/scp-windows-x64.zip
+            dist/scp-windows-x64/scp-client.exe
 
-      - name: Publish testclient game to latest release
-        if: github.ref == 'refs/heads/main'
+  publish-release:
+    name: Publish Windows Release (latest-build)
+    needs: [build-launcher, build-client]
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && (needs.build-launcher.result == 'success' || needs.build-launcher.result == 'skipped') && (needs.build-client.result == 'success' || needs.build-client.result == 'skipped') && (needs.build-launcher.result == 'success' || needs.build-client.result == 'success') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Download launcher artifacts
+        if: needs.build-launcher.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: scp-launcher-windows-x64
+          path: dist
+
+      - name: Download client artifacts
+        if: needs.build-client.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: scp-windows-x64
+          path: dist
+
+      - name: Generate SHA256SUMS manifest
+        run: |
+          $files = Get-ChildItem -Path dist -File | Where-Object { $_.Name -ne 'SHA256SUMS' -and $_.Name -ne 'SHA256SUMS.sig' } | Sort-Object Name
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($f.Name)"
+          }
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path dist) 'SHA256SUMS'), ($lines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Sign SHA256SUMS (optional)
+        if: ${{ env.HAS_KEY == 'true' }}
+        env:
+          HAS_KEY: ${{ secrets.RELEASE_SIGNING_KEY != '' }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          $tag = "latest-build"
+          $sums = [System.IO.File]::ReadAllBytes((Join-Path (Resolve-Path dist) 'SHA256SUMS'))
+          $prefix = [System.Text.Encoding]::UTF8.GetBytes("horizon release $tag`n")
+          $msg = New-Object byte[] ($prefix.Length + $sums.Length)
+          [Buffer]::BlockCopy($prefix, 0, $msg, 0, $prefix.Length)
+          [Buffer]::BlockCopy($sums, 0, $msg, $prefix.Length, $sums.Length)
+          [System.IO.File]::WriteAllBytes('msg.bin', $msg)
+          $pemLines = @('-----BEGIN PRIVATE KEY-----', $env:RELEASE_SIGNING_KEY.Trim(), '-----END PRIVATE KEY-----')
+          [System.IO.File]::WriteAllLines('key.pem', $pemLines)
+          openssl pkeyutl -sign -inkey key.pem -rawin -in msg.bin -out sig.bin
+          if ($LASTEXITCODE -ne 0) { throw "OpenSSL signing failed" }
+          $sigB64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes('sig.bin'))
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path dist) 'SHA256SUMS.sig'), "$sigB64`n", (New-Object System.Text.UTF8Encoding($false)))
+          Remove-Item key.pem, msg.bin, sig.bin -ErrorAction SilentlyContinue
+
+      - name: Publish artifacts to latest-build release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "latest-build"
-          $notes = "testclient built from commit ${{ github.sha }} (Windows x64)."
+          $notes = "SCP: Am I Alive? built from commit ${{ github.sha }} (Windows x64)."
           $exists = $true
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { $exists = $false }
           if (-not $exists) {
-            gh release create $tag --title "testclient (Latest)" --notes $notes
+            gh release create $tag --title "SCP: Am I Alive? (Latest)" --notes $notes
           }
-          gh release upload $tag `
-            dist/testclient-windows-x64.zip `
-            --clobber
+          $assets = Get-ChildItem -Path dist -File | ForEach-Object { $_.FullName }
+          gh release upload $tag @assets --clobber

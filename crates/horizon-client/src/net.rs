@@ -182,6 +182,11 @@ pub enum Event {
     /// `ClientboundServerLinksPacket`: the links the pause menu's "Server
     /// Links..." lists (ClientCommonPacketListenerImpl.handleServerLinks).
     ServerLinks(Vec<cfg::ServerLink>),
+    /// "SCP: Am I Alive?" custom-payload message (`scp:*`), bypassing `horizon:payloads`.
+    ScpPayload {
+        channel: String,
+        data: Vec<u8>,
+    },
     /// The connection ended. `from_server`: the server gave the reason (or
     /// the connection was refused for good), rather than the connection
     /// failing (auto-reconnect retries only failures and shutdowns).
@@ -254,6 +259,9 @@ impl Event {
             Self::ShowDialog(tag) => tag.owned_heap_bytes(),
             Self::Transfer { host, port: _ } => host.capacity(),
             Self::ServerLinks(links) => links.owned_heap_bytes(),
+            Self::ScpPayload { channel, data } => {
+                channel.capacity().saturating_add(data.capacity())
+            }
             Self::Disconnected {
                 reason,
                 key,
@@ -857,6 +865,13 @@ impl Session {
                 data,
             }));
         }
+    }
+    /// Send an `scp:*` Play custom-payload packet without requiring `horizon:payloads`.
+    pub fn send_scp_payload(&self, channel: &'static str, data: Vec<u8>) {
+        self.send(play::Serverbound::CustomPayload(cfg::CustomPayload {
+            channel: channel.into(),
+            data,
+        }));
     }
     /// The far terrain made with [`Self::far_terrain`] ends: its samplers
     /// stop waiting for the server.
@@ -2241,6 +2256,43 @@ fn receive_play(
             play::Clientbound::CustomPayload(p) if p.channel == crate::lod_net::CHANNEL => {
                 far.deliver(p.data);
             }
+            // "SCP: Am I Alive?" (`scp:*`) channels bypass `horizon:payloads` gating.
+            play::Clientbound::CustomPayload(p)
+                if horizon_protocol::scp::is_scp_channel(&p.channel) =>
+            {
+                if p.channel == horizon_protocol::scp::CHANNEL_HANDSHAKE {
+                    match crate::scp_net::handle_clientbound_handshake(&p.data) {
+                        Ok(Some(reply_bytes)) => {
+                            reply(play::Serverbound::CustomPayload(cfg::CustomPayload {
+                                channel: horizon_protocol::scp::CHANNEL_HANDSHAKE.into(),
+                                data: reply_bytes,
+                            }));
+                        }
+                        Ok(None) => {}
+                        Err(reason) => {
+                            if let Some(events) = batch.take()
+                                && !events.is_empty()
+                            {
+                                publish_bundle(send, events)?;
+                            }
+                            return Err(Reason {
+                                text: reason,
+                                key: Some(crate::scp_net::INCOMPATIBLE_KEY.to_owned()),
+                                exception: None,
+                            });
+                        }
+                    }
+                }
+                emit_waiting(
+                    send,
+                    lang,
+                    &mut batch,
+                    Event::ScpPayload {
+                        channel: p.channel,
+                        data: p.data,
+                    },
+                )?;
+            }
             play::Clientbound::CustomPayload(payload) => {
                 let endpoint = crate::raw_payloads::Endpoint::client(
                     shared_writer.clone(),
@@ -2515,6 +2567,36 @@ fn configure(
                 if let Some(bytes) = data_maps.push(&p.data).map_err(Reason::plain)? {
                     deliver(send, lang, Event::DataMaps(bytes))?;
                 }
+            }
+            cfg::Clientbound::CustomPayload(p)
+                if horizon_protocol::scp::is_scp_channel(&p.channel) =>
+            {
+                if p.channel == horizon_protocol::scp::CHANNEL_HANDSHAKE {
+                    match crate::scp_net::handle_clientbound_handshake(&p.data) {
+                        Ok(Some(reply_bytes)) => {
+                            reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                channel: horizon_protocol::scp::CHANNEL_HANDSHAKE.into(),
+                                data: reply_bytes,
+                            }))?;
+                        }
+                        Ok(None) => {}
+                        Err(reason) => {
+                            return Err(Reason {
+                                text: reason,
+                                key: Some(crate::scp_net::INCOMPATIBLE_KEY.to_owned()),
+                                exception: None,
+                            });
+                        }
+                    }
+                }
+                deliver(
+                    send,
+                    lang,
+                    Event::ScpPayload {
+                        channel: p.channel,
+                        data: p.data,
+                    },
+                )?;
             }
             cfg::Clientbound::CustomPayload(p) => {
                 let endpoint = crate::raw_payloads::Endpoint::client(

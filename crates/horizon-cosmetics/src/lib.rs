@@ -1,5 +1,5 @@
-//! Cosmetic items that Horizon clients draw on players: hats, back items,
-//! shoulder pets, name tag styles, emotes, companions, trails and auras. Only Horizon clients
+//! Cosmetic items that SCP: Am I Alive? clients draw on players: hats, back items,
+//! shoulder pets, name tag styles, emotes, companions, trails and auras. Only SCP: Am I Alive? clients
 //! see them; the game protocol carries nothing about them
 //! ([docs/cosmetics.md](../../../docs/cosmetics.md)).
 //!

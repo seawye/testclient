@@ -60,6 +60,20 @@
   --glass-danger: #ff8a8a;
   --glass-plate: rgba(78, 76, 95, 0.267);
   --glass-blur: 24px;
+  --scp-void: #080a0d;
+  --scp-panel: #10141a;
+  --scp-raised: #171d26;
+  --scp-border: #26303d;
+  --scp-ink: #e4e9f0;
+  --scp-ink-muted: #8c99aa;
+  --scp-accent-amber: #d97706;
+  --scp-accent-crimson: #e04f33;
+  --scp-accent-cyan: #38bdf8;
+  --scp-danger: #dc2626;
+  --scp-danger-text: #f87171;
+  --scp-crimson-text: #fb7a5e;
+  --scp-success: #22c55e;
+  --scp-on-accent: #080a0d;
   --font: "Geist", ui-sans-serif, system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   --pixel: "Pixelify Sans", "Geist", ui-sans-serif, sans-serif;
@@ -216,6 +230,20 @@
     --glass-danger: #ff8a8a;
     --glass-plate: rgba(78, 76, 95, 0.267);
     --glass-blur: 24px;
+    --scp-void: #080a0d;
+    --scp-panel: #10141a;
+    --scp-raised: #171d26;
+    --scp-border: #26303d;
+    --scp-ink: #e4e9f0;
+    --scp-ink-muted: #8c99aa;
+    --scp-accent-amber: #d97706;
+    --scp-accent-crimson: #e04f33;
+    --scp-accent-cyan: #38bdf8;
+    --scp-danger: #dc2626;
+    --scp-danger-text: #f87171;
+    --scp-crimson-text: #fb7a5e;
+    --scp-success: #22c55e;
+    --scp-on-accent: #080a0d;
   }
 }
 
@@ -278,4 +306,18 @@
   --glass-danger: #ff8a8a;
   --glass-plate: rgba(78, 76, 95, 0.267);
   --glass-blur: 24px;
+  --scp-void: #080a0d;
+  --scp-panel: #10141a;
+  --scp-raised: #171d26;
+  --scp-border: #26303d;
+  --scp-ink: #e4e9f0;
+  --scp-ink-muted: #8c99aa;
+  --scp-accent-amber: #d97706;
+  --scp-accent-crimson: #e04f33;
+  --scp-accent-cyan: #38bdf8;
+  --scp-danger: #dc2626;
+  --scp-danger-text: #f87171;
+  --scp-crimson-text: #fb7a5e;
+  --scp-success: #22c55e;
+  --scp-on-accent: #080a0d;
 }

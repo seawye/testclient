@@ -313,13 +313,10 @@ impl Launcher {
         match action {
             JoinAction::Join => match players {
                 Some(count) => trf(
-                    "Join Official Horizon SMP ({count} online)",
+                    "Connect to SCP Server ({count} online)",
                     &[("count", &thousands(count))],
                 ),
-                None => trf(
-                    "Join Official Horizon SMP ({address})",
-                    &[("address", addr)],
-                ),
+                None => trf("Connect to SCP Server ({address})", &[("address", addr)]),
             },
             JoinAction::SignIn => tr("Sign in to join").to_owned(),
             JoinAction::NeedsPrepare => {
@@ -451,7 +448,7 @@ impl Launcher {
                             ui::text(13.5, FontWeight::MEDIUM, ink::FULL)
                                 .relative()
                                 .whitespace_nowrap()
-                                .child(tr("Horizon SMP")),
+                                .child(tr("SCP Server")),
                         )
                         .children(players.map(|count| {
                             let count_text = if show_online_word {
@@ -478,7 +475,7 @@ impl Launcher {
                             ui::text(13., FontWeight::MEDIUM, ink::FULL)
                                 .relative()
                                 .whitespace_nowrap()
-                                .child(tr("SMP")),
+                                .child(tr("SCP")),
                         )
                         .children(players.map(|count| {
                             div()

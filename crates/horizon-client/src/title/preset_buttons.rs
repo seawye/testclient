@@ -32,50 +32,67 @@ impl Title {
                 let cx = (w / 2.0).floor();
                 let added = self.added_buttons();
                 let extra = added.len() as f32;
-                let mut y = (h / 4.0).floor() + 48.0;
-                if !added.is_empty() {
-                    // Lift on short screens so Options/Quit stay clear of the copyright line.
-                    y = y.min(h - 128.0 - extra * 24.0);
-                }
                 let shift = extra * 24.0;
+                let y = ((h / 4.0).floor() + 18.0)
+                    .max(74.0)
+                    .min(h - 144.0 - shift);
                 let mut buttons = vec![
                     b(
                         cx - 100.0,
                         y,
                         200.0,
-                        &lang::get_or("menu.singleplayer", "Singleplayer"),
-                        true,
-                        1,
+                        &lang::get_or("scp.menu.quick_connect", "Quick Connect"),
+                        self.allows_multiplayer,
+                        9,
                     )
-                    .identified("singleplayer")
-                    .key("menu.singleplayer"),
+                    .identified("quick-connect")
+                    .key("scp.menu.quick_connect"),
                     b(
                         cx - 100.0,
                         y + 24.0,
                         200.0,
-                        &lang::get_or("menu.multiplayer", "Multiplayer"),
+                        &lang::get_or("scp.menu.server_browser", "Server Browser"),
                         self.allows_multiplayer,
                         4,
                     )
                     .identified("multiplayer")
-                    .key("menu.multiplayer"),
+                    .key("scp.menu.server_browser"),
                     b(
                         cx - 100.0,
                         y + 48.0,
                         200.0,
-                        &lang::get_or("menu.online", "Minecraft Realms"),
-                        // TitleScreen.createNormalMenuOptions: Realms is off when
-                        // multiplayer is.
-                        self.allows_multiplayer,
-                        8,
+                        &lang::get_or("scp.menu.local_training", "Local Training / Sandbox"),
+                        true,
+                        1,
                     )
-                    .identified("minecraft-realms")
-                    .key("menu.online"),
+                    .identified("singleplayer")
+                    .key("scp.menu.local_training"),
+                    b(
+                        cx - 100.0,
+                        y + 72.0,
+                        98.0,
+                        &lang::get_or("scp.menu.settings", "Settings"),
+                        true,
+                        3,
+                    )
+                    .identified("options")
+                    .key("menu.options")
+                    .does(crate::widgets::Action::Options),
+                    b(
+                        cx + 2.0,
+                        y + 72.0,
+                        98.0,
+                        &lang::get_or("scp.menu.diagnostics", "Diagnostics"),
+                        true,
+                        11,
+                    )
+                    .identified("diagnostics")
+                    .key("scp.menu.diagnostics"),
                 ];
                 for (i, (id, button)) in added.into_iter().enumerate() {
                     let mut added = b(
                         cx - 100.0,
-                        y + 72.0 + i as f32 * 24.0,
+                        y + 96.0 + i as f32 * 24.0,
                         200.0,
                         &lang::get(button.label()),
                         true,
@@ -87,8 +104,6 @@ impl Title {
                     }
                     buttons.push(added);
                 }
-                // CommonButtons' icon buttons; Horizon's Join a Friend (an
-                // invite code) sits behind vanilla's Friends button.
                 for (i, (key, plain, agent_id, id, icon)) in [
                     (
                         "gui.friends.open",
@@ -116,8 +131,8 @@ impl Title {
                 .enumerate()
                 {
                     let mut button = b(
-                        cx - 34.0 + i as f32 * 24.0,
-                        y + 72.0 + shift,
+                        cx - 100.0 + i as f32 * 24.0,
+                        y + 96.0 + shift,
                         20.0,
                         &lang::get_or(key, plain),
                         id != 5 || crate::net::joins_friends(),
@@ -130,23 +145,10 @@ impl Title {
                 }
                 buttons.push(
                     b(
-                        cx - 100.0,
+                        cx - 26.0,
                         y + 96.0 + shift,
-                        98.0,
-                        &lang::get_or("menu.options", "Options..."),
-                        true,
-                        3,
-                    )
-                    .identified("options")
-                    .key("menu.options")
-                    .does(crate::widgets::Action::Options),
-                );
-                buttons.push(
-                    b(
-                        cx + 2.0,
-                        y + 96.0 + shift,
-                        98.0,
-                        &lang::get_or("menu.quit", "Quit Game"),
+                        126.0,
+                        &lang::get_or("menu.quit", "Quit"),
                         true,
                         2,
                     )
@@ -155,6 +157,15 @@ impl Title {
                     .does(crate::widgets::Action::Exit),
                 );
                 buttons
+            }
+            Mode::Diagnostics => {
+                let cx = (w / 2.0).floor();
+                vec![
+                    b(cx - 104.0, h - 42.0, 100.0, "Copy Diagnostics", true, 123)
+                        .identified("copy-diagnostics"),
+                    b(cx + 4.0, h - 42.0, 100.0, "Back", true, 124)
+                        .identified("back"),
+                ]
             }
             Mode::Select { worlds, selected } => {
                 let world = selected.and_then(|i| worlds.get(i));

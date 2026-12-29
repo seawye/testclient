@@ -125,7 +125,7 @@ impl Launcher {
                 match layout {
                     crate::glass_smp::BlockySmpLayout::Full => {
                         el = el
-                            .child(shell::label(tr("Official SMP")).whitespace_nowrap())
+                            .child(shell::label(tr("SCP Server")).whitespace_nowrap())
                             .children(players.map(|count| {
                                 div()
                                     .relative()
@@ -142,7 +142,7 @@ impl Launcher {
                     }
                     crate::glass_smp::BlockySmpLayout::Compact => {
                         el = el
-                            .child(shell::label(tr("SMP")).whitespace_nowrap())
+                            .child(shell::label(tr("SCP")).whitespace_nowrap())
                             .children(players.map(|count| {
                                 div()
                                     .relative()
@@ -404,34 +404,6 @@ impl Launcher {
             }
             _ => {}
         }
-        // Sculk's card above the links: seen without scrolling, on every page but Servers, which shows
-        // its wide banner. Tall where the sidebar has the height for it besides the wordmark, its rows
-        // (52 high each, under headings of 40) and the links, compact otherwise. After a while on
-        // screen a "Hide" beside its label puts it away for good.
-        if self.page != Page::Servers && !self.settings.partner_hidden {
-            let free = f32::from(window.viewport_size().height)
-                - theme::TOPBAR
-                - 40. * headings as f32
-                - 52. * rows as f32
-                - 110.;
-            let mut side = div().relative().mb(px(8.)).child(partner::card(
-                "partner-side",
-                theme::SIDEBAR - 20.,
-                free < partner::TALL_HEIGHT,
-                &t,
-            ));
-            if self.settings.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
-                let hide = partner::hide_button("partner-hide", &t).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.settings.partner_hidden = true;
-                        this.save_settings();
-                        cx.notify();
-                    },
-                ));
-                side = side.child(hide);
-            }
-            foot = foot.child(side);
-        }
         if !self.links.discord.is_empty() {
             foot = foot.child(link(
                 "discord",
@@ -484,7 +456,7 @@ impl Launcher {
                 .child(
                     shell::text(theme::night::TITLE, shell::c(n.ink))
                         .font_family(theme::DISPLAY_FONT)
-                        .child(tr("testclient")),
+                        .child(tr("SCP: Am I Alive?")),
                 )
         });
         shell::sidebar_plate(&t)

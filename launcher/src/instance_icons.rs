@@ -14,10 +14,10 @@ const FABRIC: &[u8] = include_bytes!("../assets/logos/fabric.png");
 const QUILT: &[u8] = include_bytes!("../assets/logos/quilt.png");
 const NEOFORGE: &[u8] = include_bytes!("../assets/logos/neoforge.png");
 const FORGE: &[u8] = include_bytes!("../assets/logos/forge.png");
-/// Vanilla's mark: our own grass block (`tools/launcher_grass_block.py`), not Mojang's art.
-pub(super) const GRASS: &[u8] = include_bytes!("../assets/logos/grass-block.png");
-/// Horizon's mark (`docs/media/brand/icon.svg`), as the icon theme holds it.
-const MARK: &[u8] = include_bytes!("../../packaging/icons/hicolor/256x256/apps/horizon.png");
+/// Vanilla / facility mark: clean SCP containment emblem.
+pub(super) const GRASS: &[u8] = include_bytes!("../assets/logos/scp-emblem.png");
+/// SCP: Am I Alive? mark.
+const MARK: &[u8] = include_bytes!("../assets/logos/scp-emblem.png");
 /// The loaders a logo is drawn for.
 const LOADERS: [&str; 4] = ["fabric", "quilt", "forge", "neoforge"];
 

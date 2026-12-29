@@ -17,15 +17,15 @@ mod prepare_store;
 use prepare_store::{prepare_minecraft_dir, OwnerDownload, PrepareMinecraft};
 
 /// Authority for game, launcher and native SDK release reads on this fork.
-pub const REPO: &str = "horizon-rust/horizon";
+pub const REPO: &str = "seawye/testclient";
 
 /// Where a crash is reported.
 pub fn issues_url() -> String {
     horizon_addresses::ISSUES.to_owned()
 }
 pub const README_URL: &str = horizon_addresses::LAUNCHER_README;
-/// The players' page on connecting an AI agent (the website's docs/agents.md).
-pub const AGENT_DOCS_URL: &str = "https://playhorizon.dev/docs/agents";
+/// Documentation page for connecting an external agent.
+pub const AGENT_DOCS_URL: &str = horizon_addresses::LAUNCHER_README;
 /// This launcher's version: the release workflow sets `HORIZON_LAUNCHER_VERSION` from the
 /// tag it builds (no version-bump commits); other builds say Cargo.toml's.
 pub const VERSION: &str = version_or(option_env!("HORIZON_LAUNCHER_VERSION"));
@@ -175,7 +175,7 @@ fn architecture_for_platform(architecture: &str) -> Option<GameArchitecture> {
 
 fn architecture_for_asset(asset: &str) -> Option<GameArchitecture> {
     match asset.rsplit('/').next()? {
-        "horizon-windows-x64.zip" => Some(GameArchitecture::X64),
+        "scp-windows-x64.zip" | "horizon-windows-x64.zip" => Some(GameArchitecture::X64),
         "horizon-windows-arm64.zip" => Some(GameArchitecture::Arm64),
         _ => None,
     }
@@ -314,7 +314,7 @@ fn installed_game_architecture(tag: &str) -> Option<InstalledGameArchitecture> {
     serde_json::from_slice(&fs::read(dir.join(GAME_BUILD_ARCHITECTURE)).ok()?)
         .ok()
         .or_else(|| {
-            let binary = pe_architecture_file(&dir.join(CLIENT))?;
+            let binary = pe_architecture_file(&client_binary_in(&dir))?;
             Some(InstalledGameArchitecture {
                 requested: binary,
                 binary,
@@ -467,16 +467,34 @@ pub const LAUNCHER_APPIMAGE_ASSET: Option<&str> = Some("horizon-launcher-linux-x
 pub const LAUNCHER_APPIMAGE_ASSET: Option<&str> = None;
 
 pub(crate) const LAUNCHER_BINARY: &str = if cfg!(windows) {
-    "horizon-launcher.exe"
+    "scp-launcher.exe"
 } else {
-    "horizon-launcher"
+    "scp-launcher"
 };
 
-pub(crate) const CLIENT: &str = if cfg!(windows) {
+pub(crate) const LEGACY_CLIENT: &str = if cfg!(windows) {
     "horizon-client.exe"
 } else {
     "horizon-client"
 };
+
+pub(crate) const CLIENT: &str = if cfg!(windows) {
+    "scp-client.exe"
+} else {
+    "scp-client"
+};
+
+pub(crate) fn client_binary_in(dir: &Path) -> PathBuf {
+    let primary = dir.join(CLIENT);
+    if primary.exists() {
+        return primary;
+    }
+    let legacy = dir.join(LEGACY_CLIENT);
+    if legacy.exists() {
+        return legacy;
+    }
+    primary
+}
 
 /// The agent `url` is fetched with: the launcher's own user agent, through the player's proxy when
 /// one is set (`proxy`), over https only (plain http only on the loopback, for test fixtures).
@@ -748,7 +766,16 @@ pub(crate) fn release_list() -> Result<crate::dist::Snapshot, String> {
 
 /// The game's builds as the bases list them now, never only the record.
 pub fn releases_from_network() -> Result<Vec<Release>, String> {
-    Ok(game_releases(release_list_with(true)?.releases()?))
+    if std::env::var_os(crate::dist::DIST_VAR).is_some() {
+        return Ok(game_releases(release_list_with(true)?.releases()?));
+    }
+    match release_list_with(true).and_then(|s| Ok(game_releases(s.releases()?))) {
+        Ok(list) if !list.is_empty() => Ok(list),
+        dist_result => match github_ci_releases(true) {
+            Ok(ci) if !ci.is_empty() => Ok(ci),
+            _ => dist_result,
+        },
+    }
 }
 
 /// The tags in `list` that pass `keep`, newest first, with the file named `asset`.
@@ -790,11 +817,118 @@ fn is_launcher_tag(tag: &str) -> bool {
     launcher_version(tag).is_some()
 }
 
-/// Horizon builds the releases list offers, newest first: Nightlies, then releases.
-/// The newest Nightly with a build for this platform is current. Launcher, SDK and tool tags
-/// are left out.
+/// Game builds the releases list offers, newest first: CI channel builds, Nightlies, then
+/// releases. Launcher, SDK and tool tags are left out.
 pub fn releases() -> Result<Vec<Release>, String> {
-    Ok(game_releases(release_list()?.releases()?))
+    if std::env::var_os(crate::dist::DIST_VAR).is_some() {
+        return Ok(game_releases(release_list()?.releases()?));
+    }
+    match release_list().and_then(|s| Ok(game_releases(s.releases()?))) {
+        Ok(list) if !list.is_empty() => Ok(list),
+        dist_result => match github_ci_releases(false) {
+            Ok(ci) if !ci.is_empty() => Ok(ci),
+            _ => dist_result,
+        },
+    }
+}
+
+fn ci_preferred_game_assets() -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        out.push(release_assets::SCP_WINDOWS_X64_GAME_ASSET);
+    }
+    let settings = Settings::load();
+    let assets = game_assets_for(
+        std::env::consts::OS,
+        native_windows_architecture(),
+        std::env::consts::ARCH,
+        settings.game_architecture,
+    );
+    let (asset, fallback) = assets.map_or((ASSET, GAME_FALLBACK), |(a, f)| (Some(a), f));
+    if let Some(a) = asset {
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    if let Some(f) = fallback {
+        if !out.contains(&f) {
+            out.push(f);
+        }
+    }
+    out
+}
+
+fn github_ci_releases(fresh: bool) -> Result<Vec<Release>, String> {
+    static CACHE: Mutex<Option<(std::time::Instant, Vec<Release>)>> = Mutex::new(None);
+    if !fresh {
+        if let Some((at, cached)) = &*CACHE.lock().unwrap_or_else(|e| e.into_inner()) {
+            if at.elapsed() < FRESH {
+                return Ok(cached.clone());
+            }
+        }
+    }
+    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
+    let body = get_bytes(&url)?;
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|e| format!("Invalid GitHub release list: {e}"))?;
+    let want_assets = ci_preferred_game_assets();
+    let mut out = Vec::new();
+    for item in parsed.as_array().into_iter().flatten() {
+        if item["draft"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        let tag = item["tag_name"].as_str().unwrap_or_default().trim();
+        let is_ci = horizon_release_sign::is_ci_channel_tag(REPO, tag);
+        if !is_ci && !is_game_tag(tag) && !horizon_release_sign::is_nightly(tag) {
+            continue;
+        }
+        let assets = item["assets"].as_array();
+        let matched = want_assets.iter().find_map(|want| {
+            assets.into_iter().flatten().find_map(|a| {
+                (a["name"].as_str() == Some(*want)).then(|| {
+                    (
+                        a["browser_download_url"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned(),
+                        a["size"].as_u64().unwrap_or(0),
+                    )
+                })
+            })
+        });
+        let published = item["published_at"].as_str().unwrap_or_default();
+        let date = published.get(..10).unwrap_or_default().to_owned();
+        let time = published.get(11..16).unwrap_or_default().to_owned();
+        let name = item["name"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(tag)
+            .to_owned();
+        out.push(Release {
+            tag: tag.to_owned(),
+            name,
+            body: item["body"].as_str().unwrap_or_default().to_owned(),
+            date,
+            time,
+            asset: matched.filter(|(u, _)| !u.is_empty()),
+            prerelease: false,
+            nightly: None,
+            minecraft: None,
+        });
+    }
+    out.sort_by(|a, b| {
+        let rank = |tag: &str| match tag {
+            "latest-build" => 0,
+            "offline-latest" => 1,
+            _ => 2,
+        };
+        rank(&a.tag)
+            .cmp(&rank(&b.tag))
+            .then_with(|| compare_versions(&b.tag, &a.tag))
+    });
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((std::time::Instant::now(), out.clone()));
+    Ok(out)
 }
 
 /// The game's builds in `list`, newest first. A Nightly is listed under the version it installs as
@@ -1354,6 +1488,25 @@ fn install_release(release: &Release, progress: impl Fn(f32)) -> Result<(), Stri
         )
         .to_string()
     };
+    if horizon_release_sign::is_ci_channel_tag(REPO, tag) {
+        let snapshot_entry = crate::dist::snapshot().ok().and_then(|s| {
+            s.releases()
+                .ok()
+                .and_then(|r| r.tag(tag).cloned().map(|e| (r.bases.clone(), e)))
+        });
+        let pinned = if let Some((bases, entry)) = snapshot_entry {
+            let name = listed_asset(&entry, asset, fallback).ok_or_else(no_build)?;
+            listed_file(&bases, &entry, name)?
+        } else {
+            ci_channel_pinned(release)?
+        };
+        return install_as(
+            tag,
+            &pinned,
+            selected_game_architecture(&settings),
+            progress,
+        );
+    }
     let snapshot = crate::dist::snapshot()?;
     let (listed, releases) = (
         release.nightly.as_deref().unwrap_or(tag),
@@ -1378,6 +1531,60 @@ fn install_release(release: &Release, progress: impl Fn(f32)) -> Result<(), Stri
         selected_game_architecture(&settings),
         progress,
     )
+}
+
+fn ci_channel_pinned(release: &Release) -> Result<Pinned, String> {
+    let tag = release.tag.as_str();
+    let asset_name = release
+        .asset
+        .as_ref()
+        .and_then(|(url, _)| url.rsplit('/').next())
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            ci_preferred_game_assets()
+                .into_iter()
+                .next()
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| {
+            crate::i18n::trf(
+                "{tag} has no build for the selected game architecture.",
+                &[("tag", tag)],
+            )
+            .to_string()
+        })?;
+    let base = horizon_addresses::DIST_BASES[0].to_owned();
+    let sums_url = horizon_release_sign::dist::fill(&base, tag, horizon_release_sign::SUMS);
+    let sums = get_bytes(&sums_url)?;
+    let sig_url = horizon_release_sign::dist::fill(&base, tag, horizon_release_sign::SIGNATURE);
+    let sig = match get_unless_missing(&sig_url)? {
+        Some(resp) => {
+            let mut bytes = Vec::new();
+            resp.into_reader()
+                .take(crate::dist::MAX_SUMS)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            Some(String::from_utf8_lossy(&bytes).into_owned())
+        }
+        None => None,
+    };
+    let keys = horizon_release_sign::trusted_keys_for(REPO);
+    let sha256 = horizon_release_sign::ci_release_digest(
+        REPO,
+        tag,
+        &asset_name,
+        Some(&sums),
+        sig.as_deref(),
+        &keys,
+    )?;
+    Ok(Pinned {
+        bases: vec![base],
+        tag: tag.to_owned(),
+        name: asset_name,
+        sha256,
+        size: release.asset.as_ref().map(|(_, sz)| *sz).filter(|&s| s > 0),
+    })
 }
 
 /// The archive the listed `entry` installs from on this computer: `asset`, else `fallback` (the
@@ -2359,14 +2566,17 @@ fn python(stop: &prepare_job::Stop<'_>) -> Option<&'static str> {
     })
 }
 
-/// The version's horizon-prepare binary, when it ships one.
+/// The version's scp-prepare / horizon-prepare binary, when it ships one.
 fn preparer_binary(dir: &Path) -> Option<PathBuf> {
-    let binary = dir.join(if cfg!(windows) {
-        "horizon-prepare.exe"
+    let candidates: &[&str] = if cfg!(windows) {
+        &["scp-prepare.exe", "horizon-prepare.exe"]
     } else {
-        "horizon-prepare"
-    });
-    binary.is_file().then_some(binary)
+        &["scp-prepare", "horizon-prepare"]
+    };
+    candidates
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.is_file())
 }
 
 /// Downloads the pinned version from Mojang into `dir` when an account in the launcher owns
@@ -3099,6 +3309,17 @@ fn adapter_backend(line: &str) -> Option<&str> {
     DEVICE_TYPES.contains(&kind).then_some(backend)
 }
 
+/// The most recent GPU/graphics adapter reported in `logs/latest.log`, if any.
+pub fn detected_renderer_adapter() -> Option<String> {
+    let (_, lines) = read_logs(400, false).ok()?;
+    lines.lines().rev().find_map(|line| {
+        let trimmed = line.trim();
+        let adapter = trimmed.strip_prefix("Horizon renderer: ")?;
+        adapter_backend(trimmed)?;
+        Some(adapter.to_owned())
+    })
+}
+
 /// The game's graphics settings file in its home (the game's `graphics.rs`).
 const GRAPHICS_FILE: &str = "horizon-graphics.txt";
 
@@ -3585,7 +3806,7 @@ pub(crate) fn client_program(tag: &str) -> PathBuf {
         Ok(program) => return program,
         Err(e) => eprintln!("Starting the game outside {}: {e}", crate::game_app::APP),
     }
-    dir.join(CLIENT)
+    client_binary_in(&dir)
 }
 
 pub fn server_command(tag: &str, folder: &Path) -> Result<Command, String> {
@@ -4429,10 +4650,12 @@ pub fn self_update_allowed() -> bool {
     !cfg!(debug_assertions) && std::env::var_os("HORIZON_LAUNCHER_NO_SELF_UPDATE").is_none()
 }
 
-/// The version in `horizon-launcher --version`'s output (`horizon-launcher 0.1.5`).
+/// The version in `scp-launcher --version` / `horizon-launcher --version` output.
 fn parse_version_output(out: &str) -> Option<&str> {
-    out.trim()
-        .strip_prefix("horizon-launcher ")
+    let trimmed = out.trim();
+    trimmed
+        .strip_prefix("scp-launcher ")
+        .or_else(|| trimmed.strip_prefix("horizon-launcher "))
         .map(str::trim)
         .filter(|v| !v.is_empty())
 }
@@ -6402,10 +6625,7 @@ pub fn {f}("
         );
         assert_eq!(
             platform_assets("windows", "x86_64"),
-            Some((
-                "horizon-windows-x64.zip",
-                "horizon-launcher-windows-x64.zip"
-            ))
+            Some(("horizon-windows-x64.zip", "scp-launcher-windows-x64.zip"))
         );
         assert_eq!(
             platform_assets("windows", "aarch64"),
@@ -6765,25 +6985,33 @@ pub fn {f}("
         assert!(update.asset.unwrap().0.ends_with(arm));
     }
 
-    /// Every asset a launcher looks for is one the release workflows build, sign and publish.
+    /// Every Windows x64 asset this launcher looks for is built, checksummed, and published by
+    /// `build-windows.yml`.
     #[test]
     fn game_platform_assets_are_published() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
-        let build = read(".github/workflows/game-build.yml");
-        let nightly = read(".github/workflows/nightly-build.yml");
-        for (os, arch, game, _launcher_asset) in PLATFORMS {
+        let build = fs::read_to_string(repo.join(".github/workflows/build-windows.yml")).unwrap();
+        assert!(
+            build.contains(release_assets::SCP_WINDOWS_X64_GAME_ASSET),
+            "build-windows.yml builds no {}",
+            release_assets::SCP_WINDOWS_X64_GAME_ASSET
+        );
+        assert!(
+            build.contains(release_assets::SCP_WINDOWS_X64_LAUNCHER_ASSET),
+            "build-windows.yml builds no {}",
+            release_assets::SCP_WINDOWS_X64_LAUNCHER_ASSET
+        );
+        for required in [
+            "scp-launcher.exe",
+            "scp-launcher-setup.exe",
+            "scp-client.exe",
+            "scp-prepare.exe",
+            "SHA256SUMS",
+            "gh release upload",
+        ] {
             assert!(
-                build.contains(&format!("asset: {game}")),
-                "game-build.yml builds no {game}"
-            );
-            // Signed (SHA256SUMS), then published. Windows ARM64's and, for a snapshot, Intel
-            // macOS's build may fail without holding the release, so both steps name them again.
-            let named = nightly.matches(&format!("dist/{game}")).count();
-            let optional = matches!((os, arch), ("windows", "aarch64") | ("macos", "x86_64"));
-            assert!(
-                named == 2 || (optional && named > 2),
-                "nightly-build.yml must sign and publish {game} ({os} {arch})"
+                build.contains(required),
+                "build-windows.yml missing {required}"
             );
         }
     }
@@ -8415,9 +8643,9 @@ pub fn {f}("
     #[test]
     fn links_fall_back_to_the_built_in_ones() {
         let defaults = Links::default();
-        assert_eq!(defaults.discord, "https://discord.gg/playhorizon");
-        assert_eq!(defaults.sponsor, "https://opencollective.com/horizonrust");
-        assert_eq!(defaults.website, "https://playhorizon.dev");
+        assert_eq!(defaults.discord, "");
+        assert_eq!(defaults.sponsor, "");
+        assert_eq!(defaults.website, "https://github.com/seawye/testclient");
         assert_eq!(
             Links::parse(r#"{"roadmap":"https://example.org/tasks","docs":" "}"#),
             Links {
@@ -9449,6 +9677,7 @@ pub fn {f}("
 
     #[test]
     fn launcher_versions_read_from_the_binary() {
+        assert_eq!(parse_version_output("scp-launcher 0.1.5\n"), Some("0.1.5"));
         assert_eq!(
             parse_version_output("horizon-launcher 0.1.5\n"),
             Some("0.1.5")

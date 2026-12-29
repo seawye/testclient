@@ -92,6 +92,15 @@ fn uses_registered_payload_codec(channel: &str, play: bool, clientbound: bool) -
         crate::custom_book::CHANNEL => play || clientbound,
         // Configuration both ways (the capability), play clientbound only.
         crate::viewed_levels::CHANNEL => !play || clientbound,
+        // SCP: Am I Alive? protocol channels (SPEC.md §3).
+        crate::scp::CHANNEL_HANDSHAKE => true,
+        crate::scp::CHANNEL_ROLE | crate::scp::CHANNEL_HUD | crate::scp::CHANNEL_ASSETS => {
+            play && clientbound
+        }
+        crate::scp::CHANNEL_ENTITY
+        | crate::scp::CHANNEL_FACILITY
+        | crate::scp::CHANNEL_COMMS
+        | crate::scp::CHANNEL_ITEMS => play,
         _ => false,
     }
 }
@@ -118,7 +127,7 @@ impl<const CLIENTBOUND: bool, const PLAY: bool> PayloadCodec<CLIENTBOUND, PLAY> 
             || uses_registered_payload_codec(channel, PLAY, CLIENTBOUND),
             |codecs| codecs.contains(channel, PLAY, CLIENTBOUND),
         );
-        if !registered && size > limit {
+        if (!registered || crate::scp::is_scp_channel(channel)) && size > limit {
             return Err(Error::payload_too_large(channel, size, limit));
         }
         Ok(())
@@ -248,6 +257,14 @@ mod tests {
             ("horizon:recipe_transfer", [false, false, true, true]),
             ("horizon:recipe_book_settings", [false, true, true, true]),
             ("horizon:levels", [true, true, false, true]),
+            ("scp:handshake/v1", [true, true, true, true]),
+            ("scp:role/v1", [false, false, false, true]),
+            ("scp:entity/v1", [false, false, true, true]),
+            ("scp:hud/v1", [false, false, false, true]),
+            ("scp:facility/v1", [false, false, true, true]),
+            ("scp:comms/v1", [false, false, true, true]),
+            ("scp:items/v1", [false, false, true, true]),
+            ("scp:assets/v1", [false, false, false, true]),
         ] {
             for ((play, clientbound), registered) in
                 [(false, false), (false, true), (true, false), (true, true)]
@@ -469,5 +486,27 @@ mod tests {
         assert!(error.0.contains("test:opaque"));
         assert!(error.0.contains(&format!("size: {}", limit + 1)));
         assert!(error.0.contains(&format!("limit: {limit}")));
+    }
+
+    #[test]
+    fn scp_channels_enforce_directional_payload_limits() {
+        for channel in [
+            crate::scp::CHANNEL_HANDSHAKE,
+            crate::scp::CHANNEL_ENTITY,
+            crate::scp::CHANNEL_FACILITY,
+            crate::scp::CHANNEL_COMMS,
+            crate::scp::CHANNEL_ITEMS,
+        ] {
+            assert!(ServerboundPayload::check(channel, SERVERBOUND_LIMIT, None).is_ok());
+            assert!(ServerboundPayload::check(channel, SERVERBOUND_LIMIT + 1, None).is_err());
+            assert!(ServerboundPlayPayload::check(channel, SERVERBOUND_LIMIT, None).is_ok());
+            assert!(ServerboundPlayPayload::check(channel, SERVERBOUND_LIMIT + 1, None).is_err());
+        }
+        for channel in crate::scp::ALL_CHANNELS {
+            assert!(ClientboundPayload::check(channel, CLIENTBOUND_LIMIT, None).is_ok());
+            assert!(ClientboundPayload::check(channel, CLIENTBOUND_LIMIT + 1, None).is_err());
+            assert!(ClientboundPlayPayload::check(channel, CLIENTBOUND_LIMIT, None).is_ok());
+            assert!(ClientboundPlayPayload::check(channel, CLIENTBOUND_LIMIT + 1, None).is_err());
+        }
     }
 }

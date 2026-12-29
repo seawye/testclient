@@ -8,6 +8,23 @@ use horizon_launcher::themes::{self, Accent};
 use horizon_theme as tokens;
 use std::time::Duration;
 
+/// SCP Foundation industrial-laboratory palette constants (SPEC §6.1), sourced from `horizon_theme::scp`.
+pub mod scp {
+    use super::tokens;
+
+    pub const BG_VOID: u32 = tokens::scp::VOID;
+    pub const BG_PANEL: u32 = tokens::scp::PANEL;
+    pub const BG_ELEVATED: u32 = tokens::scp::RAISED;
+    pub const BORDER: u32 = tokens::scp::BORDER;
+    pub const TEXT_PRIMARY: u32 = tokens::scp::INK;
+    pub const TEXT_SECONDARY: u32 = tokens::scp::INK_MUTED;
+    pub const ACCENT_AMBER: u32 = tokens::scp::ACCENT_AMBER;
+    pub const ACCENT_EMBER: u32 = tokens::scp::ACCENT_CRIMSON;
+    pub const ACCENT_CYAN: u32 = tokens::scp::ACCENT_CYAN;
+    pub const DANGER: u32 = tokens::scp::DANGER;
+    pub const SUCCESS: u32 = tokens::scp::SUCCESS;
+}
+
 pub use tokens::night::{self, Night};
 pub use tokens::{Step, CAPTION, DISPLAY, HEADING, LABEL, MICRO, TITLE, UI};
 pub const FONT: &str = night::FONT;
@@ -142,14 +159,17 @@ pub fn pinned_dark(choice: Appearance) -> Option<bool> {
     }
 }
 
-/// The look Settings ask for: the accent and launcher theme, at the player's Glass and Blur. A
-/// theme is one look: Horizon's own is the night (an old light appearance became Taiga when the
-/// settings were read).
+/// The look Settings ask for: defaults to Site-19 Dossier (`SCP_FACILITY`) with Hazard Amber
+/// when no theme is chosen, at the player's Glass and Blur.
 pub fn from_settings(settings: &Settings, system: WindowAppearance) -> Theme {
-    let mut theme = Theme::for_appearance(Appearance::Dark, settings.accent, system);
-    if let Some(picked) = themes::theme(settings.theme.as_deref()) {
-        theme = theme.with_launcher_theme(picked);
-    }
+    let effective_accent = if settings.theme.is_none() && settings.accent == Accent::VIOLET {
+        themes::SCP_FACILITY.accent.accent()
+    } else {
+        settings.accent
+    };
+    let mut theme = Theme::for_appearance(Appearance::Dark, effective_accent, system);
+    let picked = themes::theme(settings.theme.as_deref()).unwrap_or(&themes::SCP_FACILITY);
+    theme = theme.with_launcher_theme(picked);
     // Performance mode keeps a painted sky's colours and drops what drifts over it.
     // Its plates go solid too: no blurred copy of the sky to sample.
     if settings.performance() {
@@ -356,6 +376,7 @@ mod tests {
     #[test]
     fn the_new_families_keep_the_glass_pages() {
         for (id, oled, dark) in [
+            ("scp_facility", true, true),
             ("sunrise", false, true),
             ("hypr_neon", true, true),
             ("overworld", false, true),
@@ -377,8 +398,10 @@ mod tests {
                 "{id}: frosts its own sky"
             );
             assert_eq!(theme.scene, !oled && !painted, "{id}: scene");
-            if oled {
-                assert_eq!(theme.night.page, 0x000000);
+            match id {
+                "hypr_neon" => assert_eq!(theme.night.page, 0x000000),
+                "scp_facility" => assert_eq!(theme.night.page, super::scp::BG_VOID),
+                _ => {}
             }
             // Text on the main action, and the light look's accent on white.
             let label = tokens::contrast(theme.look.on_accent, theme.look.accent);
@@ -460,5 +483,18 @@ mod tests {
             let ratio = tokens::contrast(p.ink, selection);
             assert!(ratio >= 4.5, "{theme} text on a selection: {ratio:.2}");
         }
+    }
+
+    #[test]
+    fn scp_facility_is_default_and_accessible() {
+        let theme = from_settings(&Settings::default(), WindowAppearance::Dark);
+        assert!(theme.glass);
+        assert!(theme.dark);
+        assert!(!theme.scene);
+        assert!(theme.edge.is_some());
+        assert_eq!(theme.night.page, super::scp::BG_VOID);
+        assert_eq!(theme.look.accent, super::scp::ACCENT_AMBER);
+        let label = tokens::contrast(theme.look.on_accent, theme.look.accent);
+        assert!(label >= 4.5, "SCP accent label contrast: {label:.2}");
     }
 }

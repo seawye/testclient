@@ -25,7 +25,7 @@ pub const PLATFORMS: [(&str, &str, &str, &str); 5] = [
         "windows",
         "x86_64",
         "horizon-windows-x64.zip",
-        "horizon-launcher-windows-x64.zip",
+        "scp-launcher-windows-x64.zip",
     ),
     (
         "windows",
@@ -34,3 +34,7 @@ pub const PLATFORMS: [(&str, &str, &str, &str); 5] = [
         "horizon-launcher-windows-arm64.zip",
     ),
 ];
+
+/// Windows x64 archive names produced by `.github/workflows/build-windows.yml` for `seawye/testclient`.
+pub const SCP_WINDOWS_X64_GAME_ASSET: &str = "scp-windows-x64.zip";
+pub const SCP_WINDOWS_X64_LAUNCHER_ASSET: &str = "scp-launcher-windows-x64.zip";

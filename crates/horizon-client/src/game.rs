@@ -2191,6 +2191,10 @@ struct Game<'a> {
     attachment_indexes: attachment_index::Indexes,
     /// Connected to a server: the world comes from the network (game/network/remote/mod.rs).
     remote: Option<remote::Remote>,
+    /// "SCP: Am I Alive?" network session and HUD telemetry state.
+    scp: horizon_client::scp_net::ScpSessionState,
+    /// Clean-room SCP entity/item/sound asset manifest registry.
+    scp_assets: horizon_assets::scp_assets::ScpAssetRegistry,
     /// The local chat tree `chat_tree_for(None)` last built, kept so checking a submitted client
     /// command's level does not re-ask the mods on every submission.
     local_chat_tree: Option<horizon_client::command::Dispatcher>,
@@ -5689,6 +5693,93 @@ impl Game<'_> {
             })
             .map(|(block, _)| block)
     }
+    /// Render active SCP anomalies tracked in `self.scp.entities` using
+    /// `self.scp_assets` and `horizon_client_render::scp_models`.
+    fn scp_entity_geometry(&self, camera: glam::DVec3, out: &mut Vec<Vertex>) {
+        if !self.scp.active || self.scp.entities.is_empty() {
+            return;
+        }
+        let max_dist_sq = f64::from(self.streaming.radius.max(1) * 16).powi(2);
+        let time_secs = self.started.elapsed().as_secs_f32();
+        let white = self.gui.atlas.font.white();
+        for ent in self.scp.entities.values() {
+            let delta = glam::DVec3::new(ent.x, ent.y, ent.z) - camera;
+            if delta.length_squared() > max_dist_sq {
+                continue;
+            }
+            let parts = horizon_client_render::scp_models::pose_scp_entity_state(
+                &self.scp_assets,
+                ent.kind,
+                ent.anim_id,
+                ent.rage_pct,
+                time_secs,
+            );
+            if parts.is_empty() {
+                continue;
+            }
+            let pose = glam::Mat4::from_translation(delta.as_vec3())
+                * glam::Mat4::from_rotation_y((-ent.yaw).to_radians());
+            let light = block_entity_render::vertex_light(self.world.light(
+                ent.x.floor() as i32,
+                ent.y.floor() as i32,
+                ent.z.floor() as i32,
+            ));
+            self.mark_entity(
+                out.len(),
+                horizon_client_render::scp_models::scp_kind_asset_id(ent.kind),
+            );
+            horizon_client_render::scp_models::emit_scp_parts(&parts, pose, white, light, out);
+        }
+    }
+
+    /// Whether a held item should be rendered with clean-room SCP geometry instead of
+    /// (or as fallback for) a vanilla/pack item model.
+    pub(in crate::game) fn is_scp_held_item(&self, item_id: &str, layers_empty: bool) -> bool {
+        if !self.scp.active {
+            return false;
+        }
+        let Some(kind) = horizon_client_render::scp_models::scp_item_kind_from_id(item_id) else {
+            return false;
+        };
+        (item_id.starts_with("scp:") || layers_empty)
+            && self
+                .scp_assets
+                .item(horizon_client_render::scp_models::scp_item_asset_id(kind))
+                .is_some()
+    }
+
+    /// Render a held SCP item via `self.scp_assets` and `scp_models::scp_item_parts`.
+    pub(in crate::game) fn try_scp_held_item_geometry(
+        &self,
+        item_id: &str,
+        pose: glam::Mat4,
+        light: u32,
+        layers_empty: bool,
+        out: &mut Vec<Vertex>,
+    ) -> bool {
+        if !self.is_scp_held_item(item_id, layers_empty) {
+            return false;
+        }
+        let Some(kind) = horizon_client_render::scp_models::scp_item_kind_from_id(item_id) else {
+            return false;
+        };
+        let parts = horizon_client_render::scp_models::scp_item_parts(
+            &self.scp_assets,
+            horizon_client_render::scp_models::scp_item_asset_id(kind),
+        );
+        if parts.is_empty() {
+            return false;
+        }
+        horizon_client_render::scp_models::emit_scp_parts(
+            &parts,
+            pose,
+            self.gui.atlas.font.white(),
+            light,
+            out,
+        );
+        true
+    }
+
     /// `LevelRenderer`: entities, then block entities and destruction overlays.
     fn entity_geometry(
         &mut self,
@@ -5793,6 +5884,7 @@ impl Game<'_> {
         self.players_after_geometry(camera, alpha, &mut out);
         self.block_item_display_geometry(camera, alpha, &mut out);
         self.general_entity_geometry(camera, alpha, &mut out);
+        self.scp_entity_geometry(camera, &mut out);
         laps.lap("eg_entities");
         let mut see_through = std::mem::take(&mut self.see_through_vertices);
         see_through.clear();
@@ -12289,6 +12381,10 @@ impl<'a> Game<'a> {
             entity_initialization: Default::default(),
             attachment_indexes: Default::default(),
             remote: None,
+            scp: Default::default(),
+            scp_assets: horizon_assets::scp_assets::ScpAssetRegistry::load_from_source(Some(
+                &resource_source,
+            )),
             local_chat_tree: None,
             last_server: Default::default(),
             replay: Default::default(),
