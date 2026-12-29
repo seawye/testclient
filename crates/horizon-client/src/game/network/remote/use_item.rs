@@ -12,7 +12,8 @@ impl Game<'_> {
             return false;
         };
         if self.scp.active && hand == Hand::Main {
-            if let Some(kind) = scp_item_kind_from_id(&held.item) {
+            if let Some(kind) = horizon_client_render::scp_models::scp_item_kind_from_id(&held.item)
+            {
                 let target_pos = self.pick().map(|h| h.pos);
                 self.send_scp_use_item(self.selected as u8, kind, target_pos, None);
             }
@@ -203,29 +204,5 @@ impl Game<'_> {
             self.with_hand(hand, Game::swing_arm);
         }
         ends
-    }
-}
-
-fn scp_item_kind_from_id(id: &str) -> Option<horizon_protocol::scp::ScpItemKind> {
-    use horizon_protocol::scp::ScpItemKind as K;
-    let lower = id.to_ascii_lowercase();
-    if lower.contains("keycard") {
-        Some(K::Keycard)
-    } else if lower.contains("medkit") {
-        Some(K::Medkit)
-    } else if lower.contains("painkiller") {
-        Some(K::Painkillers)
-    } else if lower.contains("adrenaline") {
-        Some(K::Adrenaline)
-    } else if lower.contains("scp500") || lower.contains("scp_500") {
-        Some(K::Scp500)
-    } else if lower.contains("flashlight") {
-        Some(K::Flashlight)
-    } else if lower.contains("radio") {
-        Some(K::Radio)
-    } else if lower.contains("micro_hid") || lower.contains("microhid") {
-        Some(K::MicroHid)
-    } else {
-        None
     }
 }

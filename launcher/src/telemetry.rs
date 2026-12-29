@@ -20,7 +20,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
     (
         Kind::Perf,
         "Performance statistics",
-        "How smoothly Horizon runs on your computer, so slowdowns can be found and fixed.",
+        "How smoothly SCP: Am I Alive? runs on your computer, so slowdowns can be found and fixed.",
         "After each session: how long it lasted, frame-time percentiles and a 14-bucket histogram, tick times, peak memory and startup times, slow frames of 250 ms or more counted by the step of the frame they spent most of their time in (the step's name, how many such frames, and the longest frame and step times), with your machine (OS, CPU and its cores and clocks, memory size, GPU, its memory and driver, drive type, screen size and refresh rate, laptop or desktop, on battery or not) and the settings that change performance.",
     ),
     (
@@ -39,7 +39,7 @@ pub const SWITCHES: [(Kind, &str, &str, &str); 4] = [
         Kind::Benchmark,
         "Benchmark uploads",
         "Your benchmark results, for the community results page.",
-        "The results of benchmarks you run, for the community results on playhorizon.dev.",
+        "The results of benchmarks you run, for the community results page.",
     ),
 ];
 
@@ -52,8 +52,8 @@ pub const NEVER: &str = "Never sent: your account name or UUID, world names, ser
 /// first-run welcome and question, in Settings, and once on the Play page to players who
 /// answered before it existed.
 pub const PING_NAME: &str = "\"I'm playing\" ping";
-pub const PING_SUMMARY: &str = "Tells Horizon, anonymously, that you're playing, so the launcher can show how many people play right now.";
-pub const PING: &str = "While you play, the game sends an anonymous \"I'm playing\" ping once a minute, so the launcher can show how many people play Horizon right now. It holds: a random number made when the game starts and forgotten when it closes, the Horizon version, your OS (Linux, macOS or Windows), and whether you have a world open to LAN or friends. It doesn't hold: your account, your install ID, world or server names, or anything you do in the game, and the server doesn't keep your IP address. It is on unless you turn it off.";
+pub const PING_SUMMARY: &str = "Reports anonymously that you're playing SCP: Am I Alive?, so the launcher can show how many people play right now.";
+pub const PING: &str = "While you play, the game sends an anonymous \"I'm playing\" ping once a minute, so the launcher can show how many people play SCP: Am I Alive? right now. It holds: a random number made when the game starts and forgotten when it closes, the SCP: Am I Alive? version, your OS (Linux, macOS or Windows), and whether you have a world open to LAN or friends. It doesn't hold: your account, your install ID, world or server names, or anything you do in the game, and the server doesn't keep your IP address. It is on unless you turn it off.";
 
 /// The game sends the [`PING`] unless the player turned it off (`Settings::ping_off`).
 pub fn ping_only_if_allowed(cmd: &mut std::process::Command, allowed: bool) {

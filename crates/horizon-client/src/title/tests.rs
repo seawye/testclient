@@ -4101,13 +4101,15 @@ fn init_children_measures_the_notice_before_its_first_draw() {
         .set_mode(Mode::BanNotice(crate::ban_notice::Notice::Skin));
     let mut batch = HudBatch::scratch([640, 480]);
     let children = f.title.init_children(batch.width, batch.height, &atlas);
+    assert_eq!(children.len(), 3);
     assert!(children[0].bounds[0] < children[1].bounds[0]);
+    assert!(children[1].bounds[0] < children[2].bounds[0]);
     f.title
         .draw(&atlas, &mut batch, (0.0, 0.0), false, &mut |_, _| {});
-    assert_eq!(
-        f.title.buttons(640.0, 480.0).len(),
-        2
-    );
+    assert_eq!(f.title.buttons(640.0, 480.0).len(), 3);
+    for (child, (x, y)) in children.iter().zip(f.title.ban_buttons.get()) {
+        assert_eq!(child.bounds, [x, y, 100.0, 20.0]);
+    }
     assert!(matches!(f.title.mode, Mode::BanNotice(_)));
 }
 

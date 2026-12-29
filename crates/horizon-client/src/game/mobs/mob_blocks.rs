@@ -648,18 +648,23 @@ impl Game<'_> {
             }
             // A tinted item is drawn on the CPU, where its colours are multiplied.
             let tint = shown.tint_color(worn_hand);
+            let scp_item = self.is_scp_held_item(&stack.item, state.layers.is_empty());
             if lit
                 && tint == 0xFF_FFFF
+                && !scp_item
                 && let Some((skinned, _)) = skin.as_mut()
                 && self.skin_item_into(&state, t, light, skinned)
             {
                 continue;
             }
             let start = out.len();
-            if lit {
-                self.submit_item_world(&state, t, light, out);
-            } else {
-                self.submit_item_unlit(&state, t, light, out);
+            if !self.try_scp_held_item_geometry(&stack.item, t, light, state.layers.is_empty(), out)
+            {
+                if lit {
+                    self.submit_item_world(&state, t, light, out);
+                } else {
+                    self.submit_item_unlit(&state, t, light, out);
+                }
             }
             render::tint_vertices(&mut out[start..], tint);
         }

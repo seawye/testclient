@@ -331,6 +331,7 @@ impl Game<'_> {
                         remote.session.reset_far_terrain();
                     }
                     self.scp.reset_for_reconfigure();
+                    self.scp_assets = horizon_assets::scp_assets::ScpAssetRegistry::builtin();
                     self.remove_local_player_body();
                     self.set_screen(Screen::Playing);
                     self.capture(false);

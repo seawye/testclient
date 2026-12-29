@@ -26,6 +26,59 @@ env:
   RUSTFLAGS: "-C target-feature=+crt-static"
 
 jobs:
+  verify-tests:
+    name: Verify Tests & Checks
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/scp/')) || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read Rust version
+        id: rust
+        run: |
+          $ver = (Get-Content tools/ci/rust-version -Raw).Trim()
+          if (-not $ver) { $ver = "stable" }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          components: rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            launcher
+          shared-key: scp-verify-tests-windows-x64
+
+      - name: Check layers and built-in addresses
+        run: |
+          python tools/check_layers.py
+          python tools/check_addresses.py
+
+      - name: Check launcher formatting
+        run: cargo fmt --manifest-path launcher/Cargo.toml -- --check
+
+      - name: Run SCP protocol, theme, asset & platform tests
+        run: cargo test --locked --lib -p horizon-theme -p horizon-protocol -p horizon-assets -p horizon-addresses -p horizon-release-sign -p horizon-official-servers -p horizon-discord
+
+      - name: Run SCP render, title & net tests
+        run: |
+          cargo test --locked --lib -p horizon-client-render scp_
+          cargo test --locked --lib -p horizon-client-lib title::tests
+          cargo test --locked --lib -p horizon-client-lib scp_net
+
+      - name: Run launcher unit tests
+        run: cargo test --manifest-path launcher/Cargo.toml --locked --lib
+
   build-launcher:
     name: SCP Launcher (Windows x64)
     if: github.event_name == 'push' || inputs.build_launcher

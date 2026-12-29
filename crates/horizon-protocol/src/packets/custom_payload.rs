@@ -127,7 +127,7 @@ impl<const CLIENTBOUND: bool, const PLAY: bool> PayloadCodec<CLIENTBOUND, PLAY> 
             || uses_registered_payload_codec(channel, PLAY, CLIENTBOUND),
             |codecs| codecs.contains(channel, PLAY, CLIENTBOUND),
         );
-        if !registered && size > limit {
+        if (!registered || crate::scp::is_scp_channel(channel)) && size > limit {
             return Err(Error::payload_too_large(channel, size, limit));
         }
         Ok(())
@@ -486,5 +486,27 @@ mod tests {
         assert!(error.0.contains("test:opaque"));
         assert!(error.0.contains(&format!("size: {}", limit + 1)));
         assert!(error.0.contains(&format!("limit: {limit}")));
+    }
+
+    #[test]
+    fn scp_channels_enforce_directional_payload_limits() {
+        for channel in [
+            crate::scp::CHANNEL_HANDSHAKE,
+            crate::scp::CHANNEL_ENTITY,
+            crate::scp::CHANNEL_FACILITY,
+            crate::scp::CHANNEL_COMMS,
+            crate::scp::CHANNEL_ITEMS,
+        ] {
+            assert!(ServerboundPayload::check(channel, SERVERBOUND_LIMIT, None).is_ok());
+            assert!(ServerboundPayload::check(channel, SERVERBOUND_LIMIT + 1, None).is_err());
+            assert!(ServerboundPlayPayload::check(channel, SERVERBOUND_LIMIT, None).is_ok());
+            assert!(ServerboundPlayPayload::check(channel, SERVERBOUND_LIMIT + 1, None).is_err());
+        }
+        for channel in crate::scp::ALL_CHANNELS {
+            assert!(ClientboundPayload::check(channel, CLIENTBOUND_LIMIT, None).is_ok());
+            assert!(ClientboundPayload::check(channel, CLIENTBOUND_LIMIT + 1, None).is_err());
+            assert!(ClientboundPlayPayload::check(channel, CLIENTBOUND_LIMIT, None).is_ok());
+            assert!(ClientboundPlayPayload::check(channel, CLIENTBOUND_LIMIT + 1, None).is_err());
+        }
     }
 }

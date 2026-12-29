@@ -618,7 +618,13 @@ impl Game<'_> {
                 });
             }
             if self.scp.active && !self.overlay_holds_view() {
-                let snap = self.scp.hud_snapshot(std::time::Instant::now());
+                let listener = self
+                    .player
+                    .as_ref()
+                    .map(|p| ([p.position.x, p.position.y, p.position.z], self.yaw));
+                let snap = self
+                    .scp
+                    .hud_snapshot_at(std::time::Instant::now(), listener);
                 horizon_client_render::scp_hud::draw_scp_hud(
                     batch,
                     &self.gui.atlas,

@@ -683,6 +683,36 @@ fn unsaved_guard() -> std::sync::MutexGuard<'static, ()> {
     UNSAVED_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// `HORIZON_OFFLINE_PROFILE` is process-global: tests that read or mutate it hold this lock
+/// so parallel tests with empty `Accounts` never observe another test's env opt-in.
+static OFFLINE_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+fn offline_env_guard() -> std::sync::MutexGuard<'static, ()> {
+    OFFLINE_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+struct OfflineProfileEnvGuard(Option<std::ffi::OsString>);
+
+impl OfflineProfileEnvGuard {
+    fn set(value: Option<&str>) -> Self {
+        let prev = std::env::var_os("HORIZON_OFFLINE_PROFILE");
+        match value {
+            Some(v) => std::env::set_var("HORIZON_OFFLINE_PROFILE", v),
+            None => std::env::remove_var("HORIZON_OFFLINE_PROFILE"),
+        }
+        Self(prev)
+    }
+}
+
+impl Drop for OfflineProfileEnvGuard {
+    fn drop(&mut self) {
+        match self.0.take() {
+            Some(v) => std::env::set_var("HORIZON_OFFLINE_PROFILE", v),
+            None => std::env::remove_var("HORIZON_OFFLINE_PROFILE"),
+        }
+    }
+}
+
 #[test]
 fn a_renewed_sign_in_the_keychain_refuses_still_plays_and_says_so() {
     let _guard = unsaved_guard();
@@ -766,6 +796,7 @@ fn accounts_from_before_the_gate_owned_the_game_at_sign_in() {
 
 #[test]
 fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
+    let _env_guard = offline_env_guard();
     let (m, ep) = mock(|_| {});
     let store = MemoryStore::default();
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
@@ -807,6 +838,7 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
 
 #[test]
 fn the_game_plays_only_as_an_account_that_owns_it() {
+    let _env_guard = offline_env_guard();
     let store = MemoryStore::default();
     let (_, ep) = mock(|_| {});
     // No account: no game.
@@ -3575,6 +3607,7 @@ fn offline_names_require_3_to_16_alnum_or_underscore() {
 
 #[test]
 fn explicit_offline_profile_plays_locally_while_fresh_download_requires_owner() {
+    let _env_guard = offline_env_guard();
     let store = MemoryStore::default();
     let (_, ep) = mock(|_| {});
     let mut empty = Accounts::default();
@@ -3610,4 +3643,38 @@ fn explicit_offline_profile_plays_locally_while_fresh_download_requires_owner() 
         launch_fresh(&ep, Some("test-client"), &store, &mut accounts).unwrap_err(),
         NoOwner::default()
     );
+}
+
+#[test]
+fn env_offline_profile_allows_launch_for_game_when_accounts_empty() {
+    let _env_guard = offline_env_guard();
+    let store = MemoryStore::default();
+    let (_, ep) = mock(|_| {});
+    let mut empty = Accounts::default();
+
+    // Valid HORIZON_OFFLINE_PROFILE permits `launch_for_game` with empty accounts (`selected` is None).
+    {
+        let _restore = OfflineProfileEnvGuard::set(Some("EnvOperator_01"));
+        assert!(empty.has_owner(&store));
+        let pass = launch_for_game(&ep, Some("test-client"), &store, &mut empty).unwrap();
+        assert!(pass.session.is_none() && pass.offline.is_none());
+        let (owner, _) = pass.owner.as_ref().unwrap();
+        assert_eq!(owner.name, "EnvOperator_01");
+        assert_eq!(owner.uuid, offline_uuid("EnvOperator_01"));
+        // Download gate (`launch_fresh`) still enforces real Microsoft ownership (BUG-006).
+        assert_eq!(
+            launch_fresh(&ep, Some("test-client"), &store, &mut empty).unwrap_err(),
+            NoOwner::default()
+        );
+    }
+
+    // Invalid HORIZON_OFFLINE_PROFILE is ignored and rejected.
+    {
+        let _restore = OfflineProfileEnvGuard::set(Some("bad-name"));
+        assert!(!empty.has_owner(&store));
+        assert_eq!(
+            launch_for_game(&ep, Some("test-client"), &store, &mut empty).unwrap_err(),
+            NoOwner::default()
+        );
+    }
 }

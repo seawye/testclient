@@ -946,11 +946,19 @@ impl<'a> WireReader<'a> {
     }
 
     fn f32(&mut self) -> Result<f32> {
-        Ok(f32::from_be_bytes(self.array()?))
+        let v = f32::from_be_bytes(self.array()?);
+        if !v.is_finite() {
+            return Err(Error::new("scp f32 is not finite"));
+        }
+        Ok(v)
     }
 
     fn f64(&mut self) -> Result<f64> {
-        Ok(f64::from_be_bytes(self.array()?))
+        let v = f64::from_be_bytes(self.array()?);
+        if !v.is_finite() {
+            return Err(Error::new("scp f64 is not finite"));
+        }
+        Ok(v)
     }
 
     fn varint_u32(&mut self) -> Result<u32> {
@@ -1938,6 +1946,62 @@ mod tests {
         over_list.extend_from_slice(&[1, 0, 50]); // RadioState header
         over_list.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xFF, 0x0F]); // u32::MAX speakers
         assert!(CommsMessage::decode(&over_list).is_err());
+
+        // Non-finite floats (NaN / Infinity) rejected on decode.
+        for bad_f32 in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let hud_bytes = HudMessage::HudState(HudState {
+                hp: bad_f32,
+                max_hp: 100.0,
+                stamina: 50.0,
+                stamina_max: 100.0,
+                blink_ms: 1000,
+                blink_max_ms: 3800,
+                clearance_level: 1,
+                zone_id: ZoneId::LightContainment,
+                prompt_code: 0,
+                prompt_arg: 0,
+            })
+            .encode(1)
+            .unwrap();
+            assert!(HudMessage::decode(&hud_bytes).is_err());
+
+            let ent_bytes = EntityMessage::State(ScpEntityState {
+                entity_uuid: [1u8; 16],
+                state: 1,
+                anim_id: 0,
+                rage_pct: bad_f32,
+                x: 0.0,
+                y: 64.0,
+                z: 0.0,
+                yaw: 0.0,
+            })
+            .encode(2)
+            .unwrap();
+            assert!(EntityMessage::decode(&ent_bytes).is_err());
+
+            let look_bytes = EntityMessage::LookAtReport(LookAtReport {
+                target_entity: [2u8; 16],
+                angle_cos: bad_f32,
+            })
+            .encode(3)
+            .unwrap();
+            assert!(EntityMessage::decode(&look_bytes).is_err());
+        }
+        for bad_f64 in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let ent_bytes = EntityMessage::State(ScpEntityState {
+                entity_uuid: [1u8; 16],
+                state: 1,
+                anim_id: 0,
+                rage_pct: 0.5,
+                x: bad_f64,
+                y: 64.0,
+                z: 0.0,
+                yaw: 0.0,
+            })
+            .encode(4)
+            .unwrap();
+            assert!(EntityMessage::decode(&ent_bytes).is_err());
+        }
     }
 
     #[test]

@@ -601,6 +601,7 @@ impl Game<'_> {
             return;
         }
         let now = Instant::now();
+        self.scp.prune_expired(now);
         let blink_ms = self.scp.hud.map_or(3800, |h| h.blink_ms);
         let blinking = blink_ms == 0;
         if let Some(bytes) = self.scp.next_blink_report(now, blinking, blink_ms)

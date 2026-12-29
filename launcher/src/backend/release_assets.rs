@@ -25,7 +25,7 @@ pub const PLATFORMS: [(&str, &str, &str, &str); 5] = [
         "windows",
         "x86_64",
         "horizon-windows-x64.zip",
-        "horizon-launcher-windows-x64.zip",
+        "scp-launcher-windows-x64.zip",
     ),
     (
         "windows",

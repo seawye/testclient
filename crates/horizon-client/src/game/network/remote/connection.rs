@@ -927,6 +927,7 @@ impl Game<'_> {
             r.session.disconnect();
         }
         self.scp.reset();
+        self.scp_assets = horizon_assets::scp_assets::ScpAssetRegistry::builtin();
         self.set_server_items(None);
         super::super::lan::sync::forget_sync_data();
         self.gui.atlas.clear_object_skins();

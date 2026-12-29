@@ -37,6 +37,19 @@ const fn argb(alpha: u8, rgb: u32) -> u32 {
     ((alpha as u32) << 24) | (rgb & 0x00FF_FFFF)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScpHudAcousticBlip {
+    /// Horizontal bearing relative to player's look direction in radians
+    /// (`0.0` = straight ahead, positive = right, negative = left).
+    pub bearing_rad: f32,
+    /// Distance from listener in blocks/meters.
+    pub distance: f32,
+    /// Faded signal intensity (`0.0..=2.0`).
+    pub intensity: f32,
+    /// Acoustic source kind from `AcousticBlip::kind`.
+    pub kind: u8,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScpHudSnapshot {
     pub active: bool,
@@ -67,11 +80,12 @@ pub struct ScpHudSnapshot {
     pub radio_ptt_active: bool,
     pub active_speakers: Vec<String>,
     pub intercom_speaker: Option<(String, u16)>,
-    // Prompts, alerts, effects
+    // Prompts, alerts, effects, SCP-939 acoustic telemetry
     pub prompt_code: u8,
     pub prompt_arg: u8,
     pub alert_banner: Option<(u8, String, String)>,
     pub screen_effect: Option<(ScreenEffectKind, f32)>,
+    pub acoustic_blips: Vec<ScpHudAcousticBlip>,
 }
 
 impl Default for ScpHudSnapshot {
@@ -106,6 +120,7 @@ impl Default for ScpHudSnapshot {
             prompt_arg: 0,
             alert_banner: None,
             screen_effect: None,
+            acoustic_blips: Vec::new(),
         }
     }
 }
@@ -492,6 +507,61 @@ pub fn layout_scp_hud(w: i32, h: i32, s: &ScpHudSnapshot) -> Vec<GuiDraw> {
         label_text(&mut out, prompt, px + 9, py + 4, argb(255, INK));
     }
 
+    // 7. SCP-939 / acoustic telemetry compass strip and directional reticle pips
+    if !s.acoustic_blips.is_empty() {
+        let strip_w = 152;
+        let strip_h = 15;
+        let strip_x = (w - strip_w) / 2;
+        let strip_y = if s.alert_banner.is_some() { 68 } else { 30 };
+        panel_frame(&mut out, strip_x, strip_y, strip_w, strip_h, ACCENT_CRIMSON);
+        label_text(
+            &mut out,
+            "ACOUSTIC",
+            strip_x + 6,
+            strip_y + 4,
+            argb(220, INK_MUTED),
+        );
+        let track_x0 = strip_x + 58;
+        let track_w = strip_w - 64;
+        let track_mid = track_x0 + track_w / 2;
+        out.push(fill(
+            track_x0,
+            strip_y + 7,
+            track_x0 + track_w,
+            strip_y + 8,
+            argb(180, BORDER),
+        ));
+        out.push(fill(
+            track_mid,
+            strip_y + 4,
+            track_mid + 1,
+            strip_y + 11,
+            argb(210, INK_MUTED),
+        ));
+
+        let cx = (w / 2) as f32;
+        let cy = (h / 2) as f32;
+        let ring_r = 30.0f32;
+        for blip in &s.acoustic_blips {
+            let strength = blip.intensity.clamp(0.15, 1.0);
+            let alpha = (strength * 240.0).round() as u8;
+            let rgb = match blip.kind {
+                1 => DANGER,
+                2 => ACCENT_AMBER,
+                _ => ACCENT_CRIMSON,
+            };
+            let norm = (blip.bearing_rad / std::f32::consts::PI).clamp(-1.0, 1.0);
+            let px = (track_mid as f32 + norm * ((track_w as f32) * 0.5 - 2.0)).round() as i32;
+            let pip_h = (3.0 + strength * 5.0).round() as i32;
+            let py = strip_y + 8 - pip_h / 2;
+            out.push(fill(px - 1, py, px + 2, py + pip_h, argb(alpha, rgb)));
+
+            let rx = (cx + blip.bearing_rad.sin() * ring_r).round() as i32;
+            let ry = (cy - blip.bearing_rad.cos() * ring_r).round() as i32;
+            out.push(fill(rx - 2, ry - 2, rx + 2, ry + 2, argb(alpha, rgb)));
+        }
+    }
+
     out
 }
 
@@ -552,6 +622,7 @@ mod tests {
             prompt_arg: 3,
             alert_banner: Some((2, "BREACH".into(), "SCP-096".into())),
             screen_effect: Some((ScreenEffectKind::Scp096Panic, 0.7)),
+            acoustic_blips: Vec::new(),
         };
 
         let full = layout_scp_hud(480, 270, &s);
@@ -580,6 +651,26 @@ mod tests {
             !compact
                 .iter()
                 .any(|d| matches!(d, GuiDraw::Text { text, .. } if text.plain().contains("WAVE")))
+        );
+    }
+
+    #[test]
+    fn acoustic_blips_render_compass_and_reticle_pips() {
+        let s = ScpHudSnapshot {
+            active: true,
+            acoustic_blips: vec![ScpHudAcousticBlip {
+                bearing_rad: 0.4,
+                distance: 12.0,
+                intensity: 0.85,
+                kind: 1,
+            }],
+            ..ScpHudSnapshot::default()
+        };
+        let draws = layout_scp_hud(480, 270, &s);
+        assert!(
+            draws.iter().any(
+                |d| matches!(d, GuiDraw::Text { text, .. } if text.plain().contains("ACOUSTIC"))
+            )
         );
     }
 }

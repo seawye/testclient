@@ -2758,6 +2758,7 @@ pub fn launch_for_game(
     if accounts
         .selected()
         .is_some_and(|a| accounts.is_offline(&a.uuid))
+        || (accounts.accounts.is_empty() && env_offline_account().is_some())
     {
         return launch(ep, client_id, store, accounts);
     }

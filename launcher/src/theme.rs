@@ -376,6 +376,7 @@ mod tests {
     #[test]
     fn the_new_families_keep_the_glass_pages() {
         for (id, oled, dark) in [
+            ("scp_facility", true, true),
             ("sunrise", false, true),
             ("hypr_neon", true, true),
             ("overworld", false, true),
@@ -397,8 +398,10 @@ mod tests {
                 "{id}: frosts its own sky"
             );
             assert_eq!(theme.scene, !oled && !painted, "{id}: scene");
-            if oled && id == "hypr_neon" {
-                assert_eq!(theme.night.page, 0x000000);
+            match id {
+                "hypr_neon" => assert_eq!(theme.night.page, 0x000000),
+                "scp_facility" => assert_eq!(theme.night.page, super::scp::BG_VOID),
+                _ => {}
             }
             // Text on the main action, and the light look's accent on white.
             let label = tokens::contrast(theme.look.on_accent, theme.look.accent);

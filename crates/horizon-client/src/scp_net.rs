@@ -5,13 +5,13 @@
 //! vanilla compatibility (when a server never sends `scp:handshake/v1`,
 //! [`ScpSessionState::active`] remains `false`).
 
-use horizon_client_render::scp_hud::ScpHudSnapshot;
+use horizon_client_render::scp_hud::{ScpHudAcousticBlip, ScpHudSnapshot};
 use horizon_protocol::scp::{
-    ALL_FEATURES, AcousticBlip, AlertBanner, AssetSync, AssetsMessage, BlinkReport,
-    CHANNEL_ASSETS, CHANNEL_COMMS, CHANNEL_ENTITY, CHANNEL_FACILITY, CHANNEL_HANDSHAKE,
-    CHANNEL_HUD, CHANNEL_ITEMS, CHANNEL_ROLE, ClientHello, CommsMessage, DoorInteract, DoorState,
-    ElevatorState, EntityMessage, FacilityMessage, Faction, HandshakeMessage, HudMessage, HudState,
-    IntercomAction, IntercomBroadcast, ItemActionResult, ItemsMessage, LookAtReport, PROTOCOL_MAJOR,
+    ALL_FEATURES, AcousticBlip, AlertBanner, AssetSync, AssetsMessage, BlinkReport, CHANNEL_ASSETS,
+    CHANNEL_COMMS, CHANNEL_ENTITY, CHANNEL_FACILITY, CHANNEL_HANDSHAKE, CHANNEL_HUD, CHANNEL_ITEMS,
+    CHANNEL_ROLE, ClientHello, CommsMessage, DoorInteract, DoorState, ElevatorState, EntityMessage,
+    FacilityMessage, Faction, HandshakeMessage, HudMessage, HudState, IntercomAction,
+    IntercomBroadcast, ItemActionResult, ItemsMessage, LookAtReport, PROTOCOL_MAJOR,
     PROTOCOL_MINOR, RadioChannel, RadioControl, RadioState, RoleAssign, RoleId, RoleMessage,
     RoundPhase, RoundState, ScpEntitySpawn, ScpEntityState, ScpItemKind, ScpKind, ScreenEffect,
     ScreenEffectKind, ServerHello, TeslaState, UseScpItem, WarheadAction, WarheadState,
@@ -29,6 +29,9 @@ pub const REPORT_COALESCE_INTERVAL: Duration = Duration::from_millis(200);
 
 /// Maximum acoustic blips retained from SCP-939.
 const MAX_ACOUSTIC_BLIPS: usize = 32;
+
+/// Lifetime of an SCP-939 acoustic blip on the HUD before fading out completely.
+pub const ACOUSTIC_BLIP_TTL: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum ScpHandshakePhase {
@@ -62,7 +65,8 @@ impl ScpIncompatibleReason {
 /// - `Ok(None)` -> `ServerAccept` accepted, no reply needed.
 /// - `Err(reason)` -> incompatible / rejected; caller should disconnect with [`INCOMPATIBLE_KEY`].
 pub fn handle_clientbound_handshake(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    let (_, msg) = HandshakeMessage::decode(data).map_err(|e| format!("Malformed SCP handshake: {e}"))?;
+    let (_, msg) =
+        HandshakeMessage::decode(data).map_err(|e| format!("Malformed SCP handshake: {e}"))?;
     match msg {
         HandshakeMessage::ServerHello(hello) => {
             let client_version = crate::build_mismatch::this_build();
@@ -212,6 +216,25 @@ impl ScpSessionState {
         self.hud_visible = !self.hud_visible;
     }
 
+    /// Drop expired alerts, screen effects, intercom banners, and acoustic blips.
+    pub fn prune_expired(&mut self, now: Instant) {
+        self.acoustic_blips
+            .retain(|(_, at)| now.saturating_duration_since(*at) < ACOUSTIC_BLIP_TTL);
+        if self.alert.as_ref().is_some_and(|a| a.expires_at <= now) {
+            self.alert = None;
+        }
+        if self
+            .screen_effect
+            .as_ref()
+            .is_some_and(|e| e.expires_at <= now)
+        {
+            self.screen_effect = None;
+        }
+        if self.intercom.as_ref().is_some_and(|i| i.expires_at <= now) {
+            self.intercom = None;
+        }
+    }
+
     fn alloc_seq(&mut self) -> u32 {
         let s = self.next_seq;
         self.next_seq = self.next_seq.wrapping_add(1).max(1);
@@ -219,7 +242,12 @@ impl ScpSessionState {
     }
 
     /// Apply a clientbound `scp:*` payload at `now`, updating session/HUD state.
-    pub fn apply_payload_at(&mut self, channel: &str, data: &[u8], now: Instant) -> Result<bool, String> {
+    pub fn apply_payload_at(
+        &mut self,
+        channel: &str,
+        data: &[u8],
+        now: Instant,
+    ) -> Result<bool, String> {
         match channel {
             CHANNEL_HANDSHAKE => {
                 let (_, msg) = HandshakeMessage::decode(data).map_err(|e| e.to_string())?;
@@ -463,7 +491,9 @@ impl ScpSessionState {
         }
         let allow = match self.last_look_sent {
             None => true,
-            Some((last_at, _)) => now.saturating_duration_since(last_at) >= REPORT_COALESCE_INTERVAL,
+            Some((last_at, _)) => {
+                now.saturating_duration_since(last_at) >= REPORT_COALESCE_INTERVAL
+            }
         };
         if !allow {
             return None;
@@ -541,15 +571,46 @@ impl ScpSessionState {
 
     /// Build an immutable HUD snapshot for `horizon_client_render::scp_hud::draw_scp_hud`.
     pub fn hud_snapshot(&self, now: Instant) -> ScpHudSnapshot {
+        self.hud_snapshot_at(now, None)
+    }
+
+    /// Build an immutable HUD snapshot relative to an optional listener `(position, yaw_deg)`.
+    pub fn hud_snapshot_at(
+        &self,
+        now: Instant,
+        listener: Option<([f64; 3], f32)>,
+    ) -> ScpHudSnapshot {
         if !self.active {
             return ScpHudSnapshot::default();
         }
-        let role = self
-            .role
-            .map_or(RoleId::Spectator, |r| r.role_id);
-        let faction = self
-            .role
-            .map_or(Faction::Spectator, |r| r.faction);
+        let ([lx, ly, lz], yaw_deg) = listener.unwrap_or(([0.0; 3], 0.0));
+        let (sin_y, cos_y) = f64::from(yaw_deg).to_radians().sin_cos();
+        let acoustic_blips = self
+            .acoustic_blips
+            .iter()
+            .filter_map(|(blip, at)| {
+                let age = now.saturating_duration_since(*at);
+                if age >= ACOUSTIC_BLIP_TTL {
+                    return None;
+                }
+                let fade = 1.0 - (age.as_secs_f32() / ACOUSTIC_BLIP_TTL.as_secs_f32());
+                let dx = blip.x - lx;
+                let dy = blip.y - ly;
+                let dz = blip.z - lz;
+                let distance = (dx * dx + dy * dy + dz * dz).sqrt() as f32;
+                let forward = dx * -sin_y + dz * cos_y;
+                let right = dx * -cos_y + dz * -sin_y;
+                let bearing_rad = right.atan2(forward) as f32;
+                Some(ScpHudAcousticBlip {
+                    bearing_rad,
+                    distance,
+                    intensity: (blip.intensity.max(0.0) * fade).clamp(0.0, 2.0),
+                    kind: blip.kind,
+                })
+            })
+            .collect();
+        let role = self.role.map_or(RoleId::Spectator, |r| r.role_id);
+        let faction = self.role.map_or(Faction::Spectator, |r| r.faction);
         let clearance_level = self
             .hud
             .map(|h| h.clearance_level)
@@ -570,18 +631,16 @@ impl ScpSessionState {
         let blink_ms = self.hud.map_or(3800, |h| h.blink_ms);
         let blink_max_ms = self.hud.map_or(3800, |h| h.blink_max_ms);
         let zone = self.hud.map_or(ZoneId::LightContainment, |h| h.zone_id);
-        let (round_phase, round_remaining_secs, round_warhead, survivors_by_faction) =
-            self.round.map_or(
-                (RoundPhase::Lobby, 0, WarheadStatus::Idle, [0; 5]),
-                |r| {
-                    (
-                        r.phase,
-                        r.remaining_secs,
-                        r.warhead_state,
-                        r.survivors_by_faction,
-                    )
-                },
-            );
+        let (round_phase, round_remaining_secs, round_warhead, survivors_by_faction) = self
+            .round
+            .map_or((RoundPhase::Lobby, 0, WarheadStatus::Idle, [0; 5]), |r| {
+                (
+                    r.phase,
+                    r.remaining_secs,
+                    r.warhead_state,
+                    r.survivors_by_faction,
+                )
+            });
         let (warhead_state, warhead_remaining_secs) = match self.warhead {
             Some(w) => {
                 let st = if w.detonated {
@@ -620,9 +679,13 @@ impl ScpSessionState {
             .as_ref()
             .filter(|e| e.expires_at > now)
             .map(|e| (e.kind, e.intensity));
-        let (radio_enabled, radio_channel, radio_battery_pct, active_speakers) = match &self.radio
-        {
-            Some(r) => (r.enabled, r.channel, r.battery_pct, r.active_speakers.clone()),
+        let (radio_enabled, radio_channel, radio_battery_pct, active_speakers) = match &self.radio {
+            Some(r) => (
+                r.enabled,
+                r.channel,
+                r.battery_pct,
+                r.active_speakers.clone(),
+            ),
             None => (false, RadioChannel::Short, 100, Vec::new()),
         };
 
@@ -656,6 +719,7 @@ impl ScpSessionState {
             prompt_arg: self.hud.map_or(0, |h| h.prompt_arg),
             alert_banner,
             screen_effect,
+            acoustic_blips,
         }
     }
 }
@@ -684,9 +748,7 @@ pub fn test_compatibility_of(hello: &ServerHello) -> Result<ClientHello, ScpInco
 #[cfg(test)]
 mod tests {
     use super::*;
-    use horizon_protocol::scp::{
-        FEATURE_HUD, FEATURE_ROLES, ProtocolReject, ServerAccept,
-    };
+    use horizon_protocol::scp::{FEATURE_HUD, FEATURE_ROLES, ProtocolReject, ServerAccept};
 
     #[test]
     fn handshake_negotiates_compatible_and_rejects_incompatible_with_key() {
@@ -720,7 +782,11 @@ mod tests {
         });
         let err = handle_clientbound_handshake(&bad_hello.encode(2).unwrap()).unwrap_err();
         assert!(err.contains("9.9.9"));
-        assert!(!crate::reconnect::allowed(&err, Some(INCOMPATIBLE_KEY), true));
+        assert!(!crate::reconnect::allowed(
+            &err,
+            Some(INCOMPATIBLE_KEY),
+            true
+        ));
 
         let reject = HandshakeMessage::ProtocolReject(ProtocolReject {
             code: 403,
@@ -804,5 +870,24 @@ mod tests {
             s.next_look_at_report(now + Duration::from_millis(205), target, 0.99)
                 .is_some()
         );
+
+        // Acoustic blips flow into HUD snapshot relative to listener pose and expire cleanly.
+        let blip = EntityMessage::AcousticBlip(AcousticBlip {
+            x: -10.0,
+            y: 64.0,
+            z: 0.0,
+            intensity: 0.9,
+            kind: 1,
+        });
+        assert!(
+            s.apply_payload_at(CHANNEL_ENTITY, &blip.encode(4).unwrap(), now)
+                .unwrap()
+        );
+        let snap = s.hud_snapshot_at(now + Duration::from_secs(1), Some(([0.0, 64.0, 0.0], 0.0)));
+        assert_eq!(snap.acoustic_blips.len(), 1);
+        assert!(snap.acoustic_blips[0].bearing_rad > 1.0);
+        assert!((snap.acoustic_blips[0].distance - 10.0).abs() < 0.01);
+        s.prune_expired(now + ACOUSTIC_BLIP_TTL + Duration::from_millis(1));
+        assert!(s.acoustic_blips.is_empty());
     }
 }

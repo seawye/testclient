@@ -6625,10 +6625,7 @@ pub fn {f}("
         );
         assert_eq!(
             platform_assets("windows", "x86_64"),
-            Some((
-                "horizon-windows-x64.zip",
-                "horizon-launcher-windows-x64.zip"
-            ))
+            Some(("horizon-windows-x64.zip", "scp-launcher-windows-x64.zip"))
         );
         assert_eq!(
             platform_assets("windows", "aarch64"),

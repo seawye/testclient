@@ -109,17 +109,8 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a.offset_or_0(2)) * t,
+        a[2] + (b[2] - a[2]) * t,
     ]
-}
-
-trait ArrExt {
-    fn offset_or_0(&self, idx: usize) -> f32;
-}
-impl ArrExt for [f32; 3] {
-    fn offset_or_0(&self, idx: usize) -> f32 {
-        self[idx]
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -392,6 +383,20 @@ impl ScpAssetRegistry {
                 sound.ogg_path = path.clone();
             }
         }
+    }
+
+    /// Reload manifest from `source` while preserving any server-synced `scp:assets/v1` overrides.
+    pub fn reload_from_source(&mut self, source: Option<&ResourceSource>) {
+        let mut next = Self::load_from_source(source);
+        if !self.overrides.is_empty() {
+            let pairs: Vec<(String, String)> = self
+                .overrides
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            next.apply_sync(&self.pack_id, &pairs);
+        }
+        *self = next;
     }
 
     pub fn entity(&self, id: &str) -> Option<&ScpEntityAsset> {
