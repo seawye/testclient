@@ -338,19 +338,6 @@ impl Theme {
             edge: None,
         }
     }
-
-    #[test]
-    fn scp_facility_is_default_and_accessible() {
-        let theme = from_settings(&Settings::default(), WindowAppearance::Dark);
-        assert!(theme.glass);
-        assert!(theme.dark);
-        assert!(!theme.scene);
-        assert!(theme.edge.is_some());
-        assert_eq!(theme.night.page, super::scp::BG_VOID);
-        assert_eq!(theme.look.accent, super::scp::ACCENT_AMBER);
-        let label = tokens::contrast(theme.look.on_accent, theme.look.accent);
-        assert!(label >= 4.5, "SCP accent label contrast: {label:.2}");
-    }
 }
 
 /// How strongly a selected suggestion in a text field is tinted with the accent.

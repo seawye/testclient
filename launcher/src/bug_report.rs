@@ -104,7 +104,10 @@ pub fn export_diagnostics_bundle() -> Result<PathBuf, String> {
     let scrubber = scrubber();
     let summary = diagnostics_summary();
     let settings = backend::Settings::load();
-    let selected_build = backend::selected().unwrap_or_else(|| "none".to_owned());
+    let installed = backend::installed();
+    let selected_build = crate::instances::selected_with(&settings)
+        .installed_version(&installed, settings.selected.as_deref())
+        .unwrap_or_else(|| "none".to_owned());
 
     let mut bundle = String::new();
     bundle.push_str("=== SCP: Am I Alive? Diagnostics Bundle ===\n");
@@ -191,8 +194,26 @@ mod tests {
 
     #[test]
     fn diagnostics_bundle_includes_system_crash_and_scrubs_paths() {
-        let dir = crate::test_support::home("diag-bundle");
-        let _guard = crate::test_support::EnvVar::set("HORIZON_HOME", &dir);
+        if std::env::var_os("HORIZON_TEST_DIAG_BUNDLE").is_none() {
+            let root = tempfile::tempdir().unwrap();
+            assert!(std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--include-ignored",
+                    "--exact",
+                    "bug_report::tests::diagnostics_bundle_includes_system_crash_and_scrubs_paths",
+                ])
+                .env("HORIZON_TEST_DIAG_BUNDLE", "1")
+                .env("HORIZON_LAUNCHER_HOME", root.path().join("launcher"))
+                .env("HORIZON_HOME", root.path().join("game"))
+                .env(
+                    "HORIZON_LAUNCHER_LOCATION_FILE",
+                    root.path().join("location.json"),
+                )
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
         let crash_dir = backend::crash_reports_dir();
         std::fs::create_dir_all(&crash_dir).unwrap();
         std::fs::write(

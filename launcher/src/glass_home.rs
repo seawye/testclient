@@ -1021,7 +1021,7 @@ impl Launcher {
             ),
             None => tr("Connect to Server").to_string(),
         };
-        let btn = hero_button("home-connect-server", "play", label).h(px(TALL));
+        let btn = hero_button("home-connect-server", "play", label.into()).h(px(TALL));
         Some(self.apply_smp_click(btn, action, &addr, players, cx))
     }
 
