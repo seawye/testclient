@@ -512,11 +512,58 @@ pub const TAIGA: Theme = Theme {
     look: Look::Painted,
 };
 
+/// SCP: Am I Alive? Site-19 Facility Dossier: cold obsidian slate, hazard amber, clearance cyan.
+pub const SCP_DARK: Night = Night {
+    sky: [0x080a0d, 0x0a0d12, 0x0d1117, 0x10141a, 0x131820, 0x171d26],
+    page: 0x080a0d,
+    side: 0x080a0d,
+    card: 0x10141a,
+    card_alpha: 0.92,
+    card_hi: 0x171d26,
+    card_hi_alpha: 0.96,
+    stroke: 0x26303d,
+    stroke_alpha: 0.85,
+    rule_alpha: 0.18,
+    ink: 0xe4e9f0,
+    ink_soft: 0xc2cbd6,
+    muted: 0x8c99aa,
+    accent: 0xd97706,
+    accent_hi: 0x38bdf8,
+    on_accent: 0x080a0d,
+    success: 0x22c55e,
+    warn: 0xf59e0b,
+    danger: 0xf87171,
+    dark: true,
+    art: SkyArt {
+        sun: [0x38bdf8, 0xd97706, 0x26303d],
+        far: 0x10141a,
+        near: 0x080a0d,
+        cloud: [0x10141a, 0x171d26, 0x26303d],
+        lit: [0x26303d, 0x38bdf8, 0xd97706],
+        shade: 0x0a0d12,
+        star: 0x8c99aa,
+        mood: Mood::Plain,
+        land: Land::Plain,
+    },
+};
+
+/// Site-19 Dossier: default industrial SCP Foundation theme.
+pub const SCP_FACILITY: Theme = Theme {
+    id: "scp_facility",
+    name: "Site-19 Dossier",
+    description: "Industrial facility slate",
+    sky: SCP_DARK.sky,
+    accent: ThemeAccent::Colour(0xd97706),
+    palette: Some(&SCP_DARK),
+    look: Look::Oled,
+};
+
 /// Horizon's own theme's line in Settings.
 pub const HORIZON_DESCRIPTION: &str = "The pixel sunset";
 
-/// The launcher themes past Horizon's own sky: the featured families first, then the older ones.
-pub const THEMES: [Theme; 10] = [
+/// The launcher themes: Site-19 Dossier first, followed by the alternate palettes.
+pub const THEMES: [Theme; 11] = [
+    SCP_FACILITY,
     SUNRISE,
     HYPR_NEON,
     DEEP_OCEAN,

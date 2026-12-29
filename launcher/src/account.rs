@@ -2191,11 +2191,9 @@ pub struct Accounts {
     old_offline: Vec<String>,
 }
 
-/// Validates a Minecraft offline player name (1..=16 ASCII alphanumeric or underscore).
+/// Validates an offline player name (3..=16 ASCII alphanumeric or underscore).
 pub fn valid_offline_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 16
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    (3..=16).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// RFC 1321 MD5 digest, matching `horizon-protocol::crypto::offline_uuid`.
@@ -2427,7 +2425,7 @@ impl Accounts {
     pub fn add_offline(&mut self, name: &str) -> Result<Account, String> {
         let name = name.trim();
         if !valid_offline_name(name) {
-            return Err("Player name must be 1–16 characters (letters, digits, _).".into());
+            return Err("Player name must be 3–16 characters (letters, digits, _).".into());
         }
         let account = Account {
             uuid: offline_uuid(name),

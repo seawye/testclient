@@ -197,7 +197,7 @@ impl Launcher {
                     )
                     .child(
                         ui::text(13., FontWeight::NORMAL, 0.65)
-                            .child(tr("Choose any nickname for singleplayer, LAN and offline-mode servers.")),
+                            .child(tr("Choose a 3–16 character nickname (A–Z, 0–9, _) for offline & facility servers.")),
                     )
                     .child(offline_controls),
             )
@@ -225,8 +225,7 @@ impl Launcher {
                         .mt(px(12.))
                         .line_height(px(18.))
                         .child(tr(
-                            "Microsoft's own page opens in your browser. Horizon never sees your \
-                             password.",
+                            "Microsoft's own page opens in your browser. SCP: Am I Alive? Launcher never sees your password.",
                         )),
                 )
             })

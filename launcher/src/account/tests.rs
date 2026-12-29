@@ -3560,3 +3560,15 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
         2
     );
 }
+
+#[test]
+fn offline_names_require_3_to_16_alnum_or_underscore() {
+    assert!(!valid_offline_name(""));
+    assert!(!valid_offline_name("ab"));
+    assert!(valid_offline_name("abc"));
+    assert!(valid_offline_name("Operator_01"));
+    assert!(valid_offline_name("Agent_1234567890"));
+    assert!(!valid_offline_name("Agent_12345678901"));
+    assert!(!valid_offline_name("bad-name"));
+    assert!(!valid_offline_name("bad name"));
+}

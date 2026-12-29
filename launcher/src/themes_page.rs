@@ -103,13 +103,10 @@ impl Launcher {
     /// field and its main button) under the appearance on screen.
     pub(super) fn launcher_theme_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let current = themes::theme(self.settings.theme.as_deref()).map(|th| th.id);
-        let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![(
-            None,
-            "Horizon",
-            themes::HORIZON_DESCRIPTION,
-            theme::night::NIGHT,
-        )];
+        let current = themes::theme(self.settings.theme.as_deref())
+            .map(|th| th.id)
+            .or(Some(themes::SCP_FACILITY.id));
+        let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![];
         options.extend(themes::THEMES.iter().map(|th| {
             let night = th.palette.copied().unwrap_or(Night {
                 sky: th.sky,
@@ -117,6 +114,12 @@ impl Launcher {
             });
             (Some(th.id), th.name, th.description, night)
         }));
+        options.push((
+            None,
+            "Horizon Sunset",
+            themes::HORIZON_DESCRIPTION,
+            theme::night::NIGHT,
+        ));
         let mut cards = div().flex().flex_wrap().gap(px(10.));
         for (id, name, about, p) in options {
             let accent = themes::starting_accent(id, &self.settings.theme_accents).rgb();

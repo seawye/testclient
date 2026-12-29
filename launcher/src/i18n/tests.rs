@@ -278,6 +278,8 @@ fn chinese_translations_are_complete() {
         "OptiFine",
         "Rust Edition",
         "Rust {rust}",
+        "SCP",
+        "SCP: Am I Alive?",
         "SMP",
         "WebAssembly",
         "{count} MB",

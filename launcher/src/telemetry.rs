@@ -128,10 +128,9 @@ pub fn official_players(address: &str) -> Option<u64> {
 }
 
 /// Sends [`official_players`] to the window as `Msg::OfficialPlayers` now and every minute, on
-/// its own thread. Nothing when `HORIZON_TELEMETRY_URL=off` (tests and automated runs) turns the
-/// live count off too.
+/// its own thread. Polls the configured facility server status independently of telemetry opt-out.
 pub fn watch_official(tx: std::sync::mpsc::Sender<backend::Msg>) {
-    if horizon_telemetry::endpoint().is_none() {
+    if official_server().trim().is_empty() || std::env::var_os("HORIZON_NO_LIVE_PING").is_some() {
         return;
     }
     std::thread::spawn(move || {
