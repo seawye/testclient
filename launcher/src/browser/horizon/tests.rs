@@ -761,37 +761,39 @@ fn executable_content_is_refused_without_installing_or_skipping_code() {
 
 #[test]
 fn installs_a_shader_pack_into_shaderpacks() {
-    let index = sample();
-    let home = scratch("shader");
-    let p = project_of(&index, index.project("glow").unwrap()).unwrap();
-    assert_eq!(p.support(), super::super::Support::Works);
-    let done = install_from(&index, &Files::LOCAL, &p, &home, &|_, _| {}).unwrap();
-    assert_eq!(done[0].file, "shaderpacks/glow-1.0.0.hshader");
-    assert_eq!(done[0].kind, Kind::Shader);
-    assert!(home.join("shaderpacks/glow-1.0.0.hshader").is_file());
-    // Not a mod: nothing turns on in horizon-mods.txt; the game's Shader Packs page picks it.
-    assert!(!home.join("horizon-mods.txt").exists());
+    with_game(&[horizon_shader_api::API], || {
+        let index = sample();
+        let home = scratch("shader");
+        let p = project_of(&index, index.project("glow").unwrap()).unwrap();
+        assert_eq!(p.support(), super::super::Support::Works);
+        let done = install_from(&index, &Files::LOCAL, &p, &home, &|_, _| {}).unwrap();
+        assert_eq!(done[0].file, "shaderpacks/glow-1.0.0.hshader");
+        assert_eq!(done[0].kind, Kind::Shader);
+        assert!(home.join("shaderpacks/glow-1.0.0.hshader").is_file());
+        // Not a mod: nothing turns on in horizon-mods.txt; the game's Shader Packs page picks it.
+        assert!(!home.join("horizon-mods.txt").exists());
 
-    let mut revoked = index.clone();
-    revoked.revoked.push(index::Revoked {
-        id: "glow".into(),
-        sha256: None,
-        reason: "Test.".into(),
-        date: String::new(),
+        let mut revoked = index.clone();
+        revoked.revoked.push(index::Revoked {
+            id: "glow".into(),
+            sha256: None,
+            reason: "Test.".into(),
+            date: String::new(),
+        });
+        let said = turn_off_revoked(&revoked, &home);
+        assert_eq!(said, ["Soft Glow was taken down: Test. Remove it."]);
+
+        installed::remove(&home, "glow").unwrap();
+        assert!(!home.join("shaderpacks/glow-1.0.0.hshader").exists());
+        // A file of the same name the registry didn't put there is left alone.
+        fs::write(home.join("shaderpacks/glow-1.0.0.hshader"), b"mine").unwrap();
+        let e = install_from(&index, &Files::LOCAL, &p, &home, &|_, _| {}).unwrap_err();
+        assert_eq!(
+            e,
+            "shaderpacks/glow-1.0.0.hshader is already there: move it away first."
+        );
+        fs::remove_dir_all(&home).unwrap();
     });
-    let said = turn_off_revoked(&revoked, &home);
-    assert_eq!(said, ["Soft Glow was taken down: Test. Remove it."]);
-
-    installed::remove(&home, "glow").unwrap();
-    assert!(!home.join("shaderpacks/glow-1.0.0.hshader").exists());
-    // A file of the same name the registry didn't put there is left alone.
-    fs::write(home.join("shaderpacks/glow-1.0.0.hshader"), b"mine").unwrap();
-    let e = install_from(&index, &Files::LOCAL, &p, &home, &|_, _| {}).unwrap_err();
-    assert_eq!(
-        e,
-        "shaderpacks/glow-1.0.0.hshader is already there: move it away first."
-    );
-    fs::remove_dir_all(&home).unwrap();
 }
 
 /// The browser's versions of `id`, as `Registry::versions` gives them.

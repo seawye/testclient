@@ -160,7 +160,25 @@ pub(crate) fn install_as(
         _ => unpacked.clone(),
     };
     if !top.join(CLIENT).exists() {
-        return Err(format!("The download has no {CLIENT}"));
+        let legacy = top.join(LEGACY_CLIENT);
+        if legacy.exists() {
+            fs::rename(&legacy, top.join(CLIENT)).map_err(|e| e.to_string())?;
+        } else {
+            return Err(format!("The download has no {CLIENT}"));
+        }
+    }
+    let legacy_prepare = top.join(if cfg!(windows) {
+        "horizon-prepare.exe"
+    } else {
+        "horizon-prepare"
+    });
+    let scp_prepare = top.join(if cfg!(windows) {
+        "scp-prepare.exe"
+    } else {
+        "scp-prepare"
+    });
+    if !scp_prepare.exists() && legacy_prepare.exists() {
+        let _ = fs::rename(&legacy_prepare, &scp_prepare);
     }
     #[cfg(unix)]
     {

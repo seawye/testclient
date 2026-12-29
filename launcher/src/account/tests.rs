@@ -3560,3 +3560,54 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
         2
     );
 }
+
+#[test]
+fn offline_names_require_3_to_16_alnum_or_underscore() {
+    assert!(!valid_offline_name(""));
+    assert!(!valid_offline_name("ab"));
+    assert!(valid_offline_name("abc"));
+    assert!(valid_offline_name("Operator_01"));
+    assert!(valid_offline_name("Agent_1234567890"));
+    assert!(!valid_offline_name("Agent_12345678901"));
+    assert!(!valid_offline_name("bad-name"));
+    assert!(!valid_offline_name("bad name"));
+}
+
+#[test]
+fn explicit_offline_profile_plays_locally_while_fresh_download_requires_owner() {
+    let store = MemoryStore::default();
+    let (_, ep) = mock(|_| {});
+    let mut empty = Accounts::default();
+    assert!(!empty.has_owner(&store));
+    assert_eq!(
+        launch(&ep, Some("test-client"), &store, &mut empty).unwrap_err(),
+        NoOwner::default()
+    );
+    assert_eq!(
+        launch_fresh(&ep, Some("test-client"), &store, &mut empty).unwrap_err(),
+        NoOwner::default()
+    );
+    assert_eq!(
+        launch_for_game(&ep, Some("test-client"), &store, &mut empty).unwrap_err(),
+        NoOwner::default()
+    );
+
+    let mut accounts = Accounts::default();
+    let profile = accounts.add_offline("Operator_01").unwrap();
+    assert!(accounts.has_owner(&store));
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.offline.is_none());
+    let (owner, _) = pass.owner.as_ref().unwrap();
+    assert_eq!(owner.name, "Operator_01");
+    assert_eq!(owner.uuid, profile.uuid);
+    let session = session_file(Path::new("unused"), pass, Vec::new());
+    assert_eq!(
+        session.env,
+        vec![("HORIZON_PLAYER_NAME", "Operator_01".to_string())]
+    );
+    // Download gate (`launch_fresh`) still refuses an offline-only account (BUG-006).
+    assert_eq!(
+        launch_fresh(&ep, Some("test-client"), &store, &mut accounts).unwrap_err(),
+        NoOwner::default()
+    );
+}

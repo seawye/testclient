@@ -2168,7 +2168,7 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                 }));
             } else if accounts.accounts.is_empty() {
                 println!(
-                    "No account configured (plays offline as Player). Add an offline nickname \
+                    "No account configured. Add an offline nickname \
                      with `horizon-launcher account add-offline <name>` or sign in with \
                      `horizon-launcher account sign-in`."
                 );

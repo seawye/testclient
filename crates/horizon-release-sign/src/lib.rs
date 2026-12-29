@@ -42,8 +42,8 @@ pub fn trusted_keys() -> Vec<PublicKey> {
     trusted_keys_for("horizon-rust/horizon")
 }
 
-/// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon. Any other repository has no
-/// trusted keys, so its downloads fail closed.
+/// Repository-scoped release trust: `release-keys.txt` for `horizon-rust/horizon` and
+/// `seawye/testclient`. Any other repository has no trusted keys, so its downloads fail closed.
 pub fn trusted_keys_for(repository: &str) -> Vec<PublicKey> {
     parse_keys(repository_keys(repository, KEYS)).unwrap_or_default()
 }
@@ -93,7 +93,7 @@ fn extra_sdk_keys() -> Vec<PublicKey> {
 
 fn repository_keys<'a>(repository: &str, keys: &'a str) -> &'a str {
     match repository {
-        "horizon-rust/horizon" => keys,
+        "horizon-rust/horizon" | "seawye/testclient" => keys,
         _ => "",
     }
 }
@@ -315,6 +315,45 @@ pub fn signed_digest(
         ));
     }
     digest_in(tag, tag, asset, sums, signature, keys)
+}
+
+/// Whether `(repository, tag)` names a `seawye/testclient` CI release channel
+/// (`latest-build` or `offline-latest`).
+pub fn is_ci_channel_tag(repository: &str, tag: &str) -> bool {
+    repository == "seawye/testclient" && matches!(tag, "latest-build" | "offline-latest")
+}
+
+/// Resolves the SHA-256 hex digest for `asset` in a `seawye/testclient` CI channel release
+/// (`latest-build` / `offline-latest`). Signed manifests (`SHA256SUMS.sig`) are verified with
+/// `keys` via [`verify`]; unsigned CI manifests still require `SHA256SUMS` to be present, valid,
+/// and list `asset`. Standard signed releases and other repositories always enforce [`signed_digest`].
+pub fn ci_release_digest(
+    repository: &str,
+    tag: &str,
+    asset: &str,
+    sums: Option<&[u8]>,
+    signature: Option<&str>,
+    keys: &[PublicKey],
+) -> Result<String, String> {
+    if !is_ci_channel_tag(repository, tag) {
+        return signed_digest(tag, asset, sums, signature, keys);
+    }
+    let Some(sums) = sums else {
+        return Err(format!(
+            "{tag} has no {SUMS}, so {asset} cannot be verified and was not installed."
+        ));
+    };
+    let entries = if let Some(sig) = signature.filter(|s| !s.trim().is_empty()) {
+        verify(tag, sums, sig, keys)?
+    } else {
+        let text = std::str::from_utf8(sums).map_err(|_| format!("{SUMS} is not text"))?;
+        parse_sums(text)?
+    };
+    entries
+        .into_iter()
+        .find(|(n, _)| n == asset)
+        .map(|(_, hex)| hex)
+        .ok_or_else(|| format!("{asset} is not in {tag}'s {SUMS}, so it was not installed."))
 }
 
 /// The signed SHA-256 of `asset` in the mod SDK of game build `build` (a full 40-character commit

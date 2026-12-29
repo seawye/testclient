@@ -21,13 +21,14 @@ use std::path::{Path, PathBuf};
 use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-pub const APP_NAME: &str = "testclient";
-const BINARY: &str = "horizon-launcher.exe";
-const PUBLISHER: &str = "Horizon";
+pub const APP_NAME: &str = "SCP Launcher";
+const BINARY: &str = "scp-launcher.exe";
+const LEGACY_BINARY: &str = "horizon-launcher.exe";
+const PUBLISHER: &str = "SCP Foundation";
 const ABOUT_URL: &str = horizon_addresses::LAUNCHER_ABOUT;
-const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonLauncher";
-const OWN_KEY: &str = r"Software\Horizon\Launcher";
-const ASIDE_PREFIX: &str = "horizon-launcher-uninstall-";
+const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ScpLauncher";
+const OWN_KEY: &str = r"Software\SCP\Launcher";
+const ASIDE_PREFIX: &str = "scp-launcher-uninstall-";
 
 pub use crate::setup_args::Mode;
 use crate::setup_args::{classify, Invocation};
@@ -89,7 +90,10 @@ pub fn is_setup_exe() -> bool {
     backend::exe_path()
         .file_stem()
         .and_then(|s| s.to_str())
-        .is_some_and(|s| s.to_ascii_lowercase().starts_with("horizon-launcher-setup"))
+        .is_some_and(|s| {
+            let lower = s.to_ascii_lowercase();
+            lower.starts_with("scp-launcher-setup") || lower.starts_with("horizon-launcher-setup")
+        })
 }
 
 /// The window to open instead of the launcher: the wizard for the setup exe started without
@@ -132,7 +136,8 @@ pub fn folder_for(chosen: &Path) -> PathBuf {
 /// The install this account has, if its launcher is still there.
 pub fn installed() -> Option<Installed> {
     let installed = registered()?;
-    installed.dir.join(BINARY).is_file().then_some(installed)
+    (installed.dir.join(BINARY).is_file() || installed.dir.join(LEGACY_BINARY).is_file())
+        .then_some(installed)
 }
 
 /// The install this account has in the registry, even if its launcher is gone (a removal still
@@ -150,7 +155,14 @@ fn registered() -> Option<Installed> {
 }
 
 pub fn installed_exe() -> Option<PathBuf> {
-    installed().map(|i| i.dir.join(BINARY))
+    installed().map(|i| {
+        let primary = i.dir.join(BINARY);
+        if primary.is_file() {
+            primary
+        } else {
+            i.dir.join(LEGACY_BINARY)
+        }
+    })
 }
 
 fn start_menu_link() -> Option<PathBuf> {
@@ -371,13 +383,7 @@ fn remove_all(path: &Path, left: &mut Vec<String>) {
 /// The ids of the other launchers running now (this process is a launcher too).
 fn running_launchers() -> Vec<u32> {
     let out = crate::process::command("tasklist")
-        .args([
-            "/FO",
-            "CSV",
-            "/NH",
-            "/FI",
-            "IMAGENAME eq horizon-launcher.exe",
-        ])
+        .args(["/FO", "CSV", "/NH"])
         .output();
     out.map(|o| {
         crate::setup_args::other_launcher_pids(
@@ -484,7 +490,7 @@ fn remove_data_and_builds(
 /// Takes the install away. Returns what could not be removed (a file in use, say).
 pub fn uninstall(remove_data: bool, progress: impl Fn(Step, f32)) -> Result<Vec<String>, String> {
     let dir = registered()
-        .ok_or("testclient is not installed for this account.")?
+        .ok_or("SCP: Am I Alive? is not installed for this account.")?
         .dir;
     close_running_launchers(&progress);
     clean_aside(&dir);
@@ -664,11 +670,11 @@ mod tests {
     fn the_install_folder_is_always_ours() {
         assert_eq!(
             folder_for(Path::new(r"C:\Games")),
-            PathBuf::from(r"C:\Games\Horizon Launcher")
+            PathBuf::from(r"C:\Games\SCP Launcher")
         );
         assert_eq!(
-            folder_for(Path::new(r"C:\Games\horizon launcher")),
-            PathBuf::from(r"C:\Games\horizon launcher")
+            folder_for(Path::new(r"C:\Games\scp launcher")),
+            PathBuf::from(r"C:\Games\scp launcher")
         );
     }
 
@@ -831,10 +837,10 @@ mod tests {
             .map_or(temp.clone(), PathBuf::from);
         let dir = temp.join(format!("horizon-link-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let exe = dir.join("Horizon Launcher").join("horizon-launcher.exe");
+        let exe = dir.join("SCP Launcher").join("scp-launcher.exe");
         fs::create_dir_all(exe.parent().unwrap()).unwrap();
         fs::write(&exe, b"x").unwrap();
-        let link = dir.join("Horizon Launcher.lnk");
+        let link = dir.join("SCP Launcher.lnk");
         write_link(&link, &exe).unwrap();
         // The bug this guards: a link whose target the shell read as empty, so a double click did nothing.
         assert_eq!(
@@ -843,10 +849,7 @@ mod tests {
         );
         // The uninstaller finds its shortcuts by the program's path inside them.
         assert!(points_to(&link, &exe));
-        assert!(!points_to(
-            &link,
-            Path::new(r"C:\Other\horizon-launcher.exe")
-        ));
+        assert!(!points_to(&link, Path::new(r"C:\Other\scp-launcher.exe")));
         let _ = fs::remove_dir_all(&dir);
     }
 }

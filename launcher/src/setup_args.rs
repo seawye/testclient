@@ -48,7 +48,9 @@ pub fn other_launcher_pids(tasklist_csv: &str, own: u32) -> Vec<u32> {
         .filter_map(|line| {
             let mut fields = line.trim().trim_matches('"').split("\",\"");
             let image = fields.next()?;
-            if !image.eq_ignore_ascii_case("horizon-launcher.exe") {
+            if !image.eq_ignore_ascii_case("scp-launcher.exe")
+                && !image.eq_ignore_ascii_case("horizon-launcher.exe")
+            {
                 return None;
             }
             fields.next()?.trim().parse::<u32>().ok()
@@ -147,8 +149,13 @@ mod tests {
         assert!(other_launcher_pids(none, 1).is_empty());
         assert!(other_launcher_pids("", 1).is_empty());
         // The setup exe and other programs are not launchers.
-        let other = "\"horizon-launcher-setup.exe\",\"77\",\"Console\",\"1\",\"9 K\"\r\n\
-            \"horizon-client.exe\",\"78\",\"Console\",\"1\",\"9 K\"\r\n";
+        let other = "\"scp-launcher-setup.exe\",\"77\",\"Console\",\"1\",\"9 K\"\r\n\
+            \"horizon-launcher-setup.exe\",\"78\",\"Console\",\"1\",\"9 K\"\r\n\
+            \"scp-client.exe\",\"79\",\"Console\",\"1\",\"9 K\"\r\n\
+            \"horizon-client.exe\",\"80\",\"Console\",\"1\",\"9 K\"\r\n";
         assert!(other_launcher_pids(other, 1).is_empty());
+        let scp_running = "\"scp-launcher.exe\",\"5120\",\"Console\",\"1\",\"200,000 K\"\r\n";
+        assert_eq!(other_launcher_pids(scp_running, 1), vec![5120]);
+        assert!(other_launcher_pids(scp_running, 5120).is_empty());
     }
 }

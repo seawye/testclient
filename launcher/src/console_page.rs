@@ -895,7 +895,26 @@ impl Launcher {
                     ui::quiet("console-open-file", tr("Open file"), 36., &t)
                         .on_click(move |_, _, cx| crate::glass_toast::open(cx, &latest)),
                 )
-            });
+            })
+            .when_some(backend::newest_crash_report(), |d, crash| {
+                d.child(
+                    ui::quiet("console-view-crash", tr("View crash"), 36., &t)
+                        .tooltip(ui::tip(tr("Open the newest crash report")))
+                        .on_click(move |_, _, cx| crate::glass_toast::open(cx, &crash)),
+                )
+            })
+            .child(
+                ui::quiet("console-export-bundle", tr("Export bundle"), 36., &t)
+                    .tooltip(ui::tip(tr(
+                        "Export scrubbed system, GPU, crash and log diagnostics",
+                    )))
+                    .on_click(|_, _, cx| {
+                        if let Ok(path) = horizon_launcher::bug_report::export_diagnostics_bundle()
+                        {
+                            crate::glass_toast::open(cx, &path);
+                        }
+                    }),
+            );
         let mut body = div()
             .flex()
             .flex_col()
@@ -990,7 +1009,7 @@ impl Launcher {
         } else if from_file {
             "latest.log"
         } else {
-            "horizon"
+            "scp-client"
         };
         let bar = div()
             .flex()

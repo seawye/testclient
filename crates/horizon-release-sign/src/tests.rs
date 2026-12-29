@@ -527,3 +527,106 @@ fn checksum_lists_read_both_sha256sum_forms() {
     );
     assert!(parse_sums("nothex  a.zip\n").is_err());
 }
+
+#[test]
+fn ci_release_digest_verifies_testclient_channels_without_weakening_signed_releases() {
+    let (key, _) = SigningKey::generate().unwrap();
+    let (wrong, _) = SigningKey::generate().unwrap();
+    let want = sha256_hex(b"scp-windows-x64");
+    let sums = sums_file(&[("scp-windows-x64.zip".into(), want.clone())]);
+
+    // Unsigned CI manifest works only on seawye/testclient latest-build / offline-latest.
+    assert_eq!(
+        ci_release_digest(
+            "seawye/testclient",
+            "latest-build",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            None,
+            &[key.public()],
+        ),
+        Ok(want.clone())
+    );
+    assert_eq!(
+        ci_release_digest(
+            "seawye/testclient",
+            "offline-latest",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            None,
+            &[key.public()],
+        ),
+        Ok(want.clone())
+    );
+    // Missing SHA256SUMS or missing asset fails closed.
+    assert!(
+        ci_release_digest(
+            "seawye/testclient",
+            "latest-build",
+            "scp-windows-x64.zip",
+            None,
+            None,
+            &[key.public()],
+        )
+        .is_err()
+    );
+    assert!(
+        ci_release_digest(
+            "seawye/testclient",
+            "latest-build",
+            "other.zip",
+            Some(sums.as_bytes()),
+            None,
+            &[key.public()],
+        )
+        .is_err()
+    );
+    // If a signature is provided, it MUST match a trusted key.
+    let valid_sig = key.sign("latest-build", sums.as_bytes());
+    let wrong_sig = wrong.sign("latest-build", sums.as_bytes());
+    assert_eq!(
+        ci_release_digest(
+            "seawye/testclient",
+            "latest-build",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            Some(&valid_sig),
+            &[key.public()],
+        ),
+        Ok(want)
+    );
+    assert!(
+        ci_release_digest(
+            "seawye/testclient",
+            "latest-build",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            Some(&wrong_sig),
+            &[key.public()],
+        )
+        .is_err()
+    );
+    // Standard releases and other repos never bypass signature verification.
+    assert!(
+        ci_release_digest(
+            "seawye/testclient",
+            "0.2.90",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            None,
+            &[key.public()],
+        )
+        .is_err()
+    );
+    assert!(
+        ci_release_digest(
+            "horizon-rust/horizon",
+            "latest-build",
+            "scp-windows-x64.zip",
+            Some(sums.as_bytes()),
+            None,
+            &[key.public()],
+        )
+        .is_err()
+    );
+}

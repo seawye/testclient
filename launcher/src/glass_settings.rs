@@ -604,7 +604,7 @@ impl Launcher {
             .gap(px(8.))
             .child(tile(
                 self.horizon_mark(42.),
-                "Horizon".into(),
+                "SCP: Am I Alive?".into(),
                 installed.unwrap_or_else(|| tr("Nightly").to_string()),
                 div()
                     .flex()
@@ -693,9 +693,82 @@ impl Launcher {
                 .child(s)
                 .into_any_element()
         };
+        let diag = horizon_launcher::bug_report::diagnostics_summary();
+        let diag_copy = format!(
+            "{}\nGPU: {}",
+            diag.machine_line,
+            diag.gpu_adapter
+                .as_deref()
+                .unwrap_or("Not yet recorded in latest.log")
+        );
+        let crash_line = match (&diag.latest_crash_name, &diag.latest_crash_summary) {
+            (Some(name), Some(summary)) => format!("{name} · {summary}"),
+            (Some(name), None) => name.clone(),
+            (None, _) => tr("No crash reports found").to_string(),
+        };
+        let crash_path = diag.latest_crash_path.clone();
+        let crash_actions = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .when_some(crash_path, |row, path| {
+                row.child(
+                    button("view-crash", "View crash", Kind::Secondary, &t).on_click(
+                        move |_, _, cx| {
+                            crate::glass_toast::open(cx, &path);
+                        },
+                    ),
+                )
+            })
+            .child(
+                button("export-diagnostics", "Export bundle", Kind::Secondary, &t).on_click(
+                    |_, _, cx| {
+                        if let Ok(path) = horizon_launcher::bug_report::export_diagnostics_bundle()
+                        {
+                            crate::glass_toast::open(cx, &path);
+                        }
+                    },
+                ),
+            )
+            .into_any_element();
         let about = section(9)
             .child(self.version_row(&t))
             .child(self.location_row(0, cx).mb(px(0.)))
+            .child(index_row(
+                0,
+                tr("System & GPU"),
+                Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(mono(diag.machine_line.clone()))
+                        .child(mono(format!(
+                            "GPU: {}",
+                            diag.gpu_adapter
+                                .unwrap_or_else(|| tr("Not yet recorded in latest.log").to_string())
+                        )))
+                        .into_any_element(),
+                ),
+                Some(
+                    button("copy-diagnostics", "Copy", Kind::Secondary, &t)
+                        .on_click(move |_, _, cx| {
+                            copy_to_clipboard(
+                                cx,
+                                gpui::ClipboardItem::new_string(diag_copy.clone()),
+                            )
+                        })
+                        .into_any_element(),
+                ),
+                &t,
+            ))
+            .child(index_row(
+                0,
+                tr("Crash reports & diagnostics"),
+                Some(mono(crash_line)),
+                Some(crash_actions),
+                &t,
+            ))
             .child(index_row(
                 0,
                 tr("Logs"),

@@ -91,6 +91,7 @@ impl Launcher {
                 .items_center()
                 .gap(px(10.))
                 .child(self.play_group(tag, prepared || java.is_some(), cx))
+                .children(self.connect_server_button(cx))
                 .children(self.version_chip(cx))
                 .children(Some(mods))
                 .children(self.folder_group(java.is_none(), cx))
@@ -109,6 +110,7 @@ impl Launcher {
                         .items_center()
                         .gap(px(10.))
                         .child(self.play_group(tag, prepared || java.is_some(), cx))
+                        .children(self.connect_server_button(cx))
                         .children(self.version_chip(cx))
                         .children(self.folder_group(java.is_none(), cx))
                         .children(settings(self, cx)),
@@ -173,7 +175,7 @@ impl Launcher {
             .border_color(white(ui::edge::REST))
             .child(ui::pill_origin(&origin));
         for (i, (label, mark)) in [
-            ("testclient: your testclient instances", horizon),
+            ("SCP: Am I Alive?: your facility instances", horizon),
             ("Java Edition: your Java instances", grass),
         ]
         .into_iter()
@@ -1005,6 +1007,22 @@ impl Launcher {
             );
         }
         wrap
+    }
+
+    /// One-click Connect to Server button on Home (`--server <host:port>`) with live count.
+    fn connect_server_button(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let addr = self.official_smp_address()?.to_owned();
+        let players = self.official_smp_players();
+        let action = self.official_smp_action();
+        let label = match players {
+            Some(count) => trf(
+                "Connect to Server ({count})",
+                &[("count", &thousands(count))],
+            ),
+            None => tr("Connect to Server").to_string(),
+        };
+        let btn = hero_button("home-connect-server", "play", label.into()).h(px(TALL));
+        Some(self.apply_smp_click(btn, action, &addr, players, cx))
     }
 
     /// "What's new" beside the version button: the Versions page with the played build's notes

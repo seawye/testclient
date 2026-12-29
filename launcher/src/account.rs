@@ -2191,11 +2191,9 @@ pub struct Accounts {
     old_offline: Vec<String>,
 }
 
-/// Validates a Minecraft offline player name (1..=16 ASCII alphanumeric or underscore).
+/// Validates an offline player name (3..=16 ASCII alphanumeric or underscore).
 pub fn valid_offline_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 16
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    (3..=16).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// RFC 1321 MD5 digest, matching `horizon-protocol::crypto::offline_uuid`.
@@ -2272,14 +2270,15 @@ fn offline_secrets() -> Secrets {
     }
 }
 
-fn default_offline_account() -> Account {
-    let name = "Player";
-    Account {
+fn env_offline_account() -> Option<Account> {
+    let raw = std::env::var("HORIZON_OFFLINE_PROFILE").ok()?;
+    let name = raw.trim();
+    valid_offline_name(name).then(|| Account {
         uuid: offline_uuid(name),
-        name: name.into(),
+        name: name.to_owned(),
         skin: None,
         cape: None,
-    }
+    })
 }
 
 /// The secrets an account keeps in `store`, if it still has them there.
@@ -2427,7 +2426,7 @@ impl Accounts {
     pub fn add_offline(&mut self, name: &str) -> Result<Account, String> {
         let name = name.trim();
         if !valid_offline_name(name) {
-            return Err("Player name must be 1–16 characters (letters, digits, _).".into());
+            return Err("Player name must be 3–16 characters (letters, digits, _).".into());
         }
         let account = Account {
             uuid: offline_uuid(name),
@@ -2446,10 +2445,13 @@ impl Accounts {
         Ok(account)
     }
 
-    /// Whether an account here can play: offline mode always permits play without a Microsoft
-    /// account, and Microsoft accounts keep their existing ownership check.
+    /// Whether an account here can play: an explicit offline profile or an opt-in
+    /// `HORIZON_OFFLINE_PROFILE` permits play without a Microsoft account, and Microsoft accounts
+    /// keep their existing ownership check.
     pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
-        if self.accounts.is_empty() || self.accounts.iter().any(|a| self.is_offline(&a.uuid)) {
+        if self.accounts.iter().any(|a| self.is_offline(&a.uuid))
+            || (self.accounts.is_empty() && env_offline_account().is_some())
+        {
             return true;
         }
         // The selected account first: it owning the game ends the search after one account's
@@ -2609,10 +2611,15 @@ fn launch_inner(
     fresh: bool,
 ) -> Result<Launch, NoOwner> {
     if accounts.accounts.is_empty() {
-        return Ok(Launch {
-            owner: Some((default_offline_account(), offline_secrets())),
-            ..Launch::default()
-        });
+        if !fresh {
+            if let Some(account) = env_offline_account() {
+                return Ok(Launch {
+                    owner: Some((account, offline_secrets())),
+                    ..Launch::default()
+                });
+            }
+        }
+        return Err(NoOwner::default());
     }
     let selected = accounts.selected.clone();
     let mut order = accounts.accounts.clone();
@@ -2626,12 +2633,15 @@ fn launch_inner(
         }
         let plays = Some(&account.uuid) == selected.as_ref();
         if accounts.is_offline(&account.uuid) {
-            pass.owner = Some((account.clone(), offline_secrets()));
-            if plays {
-                pass.offline = None;
+            if !fresh {
+                pass.owner = Some((account.clone(), offline_secrets()));
+                if plays {
+                    pass.offline = None;
+                }
+                owned = true;
+                break;
             }
-            owned = true;
-            break;
+            continue;
         }
         let mut operation = session::lock_within(store, Some(Duration::ZERO));
         let busy = |op: &Result<_, String>| matches!(op, Err(e) if e == session::BUSY);
@@ -2742,9 +2752,6 @@ pub fn launch_for_game(
     store: &dyn SecretStore,
     accounts: &mut Accounts,
 ) -> Result<Launch, NoOwner> {
-    if accounts.accounts.is_empty() {
-        return launch(ep, client_id, store, accounts);
-    }
     if accounts.selected().is_none() {
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
     }
