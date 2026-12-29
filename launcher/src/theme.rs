@@ -8,19 +8,21 @@ use horizon_launcher::themes::{self, Accent};
 use horizon_theme as tokens;
 use std::time::Duration;
 
-/// SCP Foundation industrial-laboratory palette constants (SPEC §6.1).
+/// SCP Foundation industrial-laboratory palette constants (SPEC §6.1), sourced from `horizon_theme::scp`.
 pub mod scp {
-    pub const BG_VOID: u32 = 0x080A0D;
-    pub const BG_PANEL: u32 = 0x10141A;
-    pub const BG_ELEVATED: u32 = 0x171D26;
-    pub const BORDER: u32 = 0x26303D;
-    pub const TEXT_PRIMARY: u32 = 0xE4E9F0;
-    pub const TEXT_SECONDARY: u32 = 0x8C99AA;
-    pub const ACCENT_AMBER: u32 = 0xD97706;
-    pub const ACCENT_EMBER: u32 = 0xE04F33;
-    pub const ACCENT_CYAN: u32 = 0x38BDF8;
-    pub const DANGER: u32 = 0xDC2626;
-    pub const SUCCESS: u32 = 0x22C55E;
+    use super::tokens;
+
+    pub const BG_VOID: u32 = tokens::scp::VOID;
+    pub const BG_PANEL: u32 = tokens::scp::PANEL;
+    pub const BG_ELEVATED: u32 = tokens::scp::RAISED;
+    pub const BORDER: u32 = tokens::scp::BORDER;
+    pub const TEXT_PRIMARY: u32 = tokens::scp::INK;
+    pub const TEXT_SECONDARY: u32 = tokens::scp::INK_MUTED;
+    pub const ACCENT_AMBER: u32 = tokens::scp::ACCENT_AMBER;
+    pub const ACCENT_EMBER: u32 = tokens::scp::ACCENT_CRIMSON;
+    pub const ACCENT_CYAN: u32 = tokens::scp::ACCENT_CYAN;
+    pub const DANGER: u32 = tokens::scp::DANGER;
+    pub const SUCCESS: u32 = tokens::scp::SUCCESS;
 }
 
 pub use tokens::night::{self, Night};

@@ -1957,4 +1957,187 @@ mod tests {
         assert!(check_handshake_compatibility(&hello, 2, 0, ALL_FEATURES).is_err());
         assert!(check_handshake_compatibility(&hello, 1, 0, FEATURE_ROLES).is_err());
     }
+
+    fn decode_hex(hex: &str) -> Vec<u8> {
+        assert_eq!(hex.len() % 2, 0, "hex length must be even");
+        hex.as_bytes()
+            .chunks_exact(2)
+            .map(|pair| {
+                let s = std::str::from_utf8(pair).expect("valid ascii hex");
+                u8::from_str_radix(s, 16).expect("valid hex digit")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn canonical_server_wire_vectors_match_byte_for_byte() {
+        // 1. ServerHello
+        let server_hello_hex = "5343000101000000010001000000000b302e312e302d7363702e31000000000000007f000000000000000011111111111111111111111111111111111111111111111111111111111111110100";
+        let server_hello = HandshakeMessage::ServerHello(ServerHello {
+            protocol_major: 1,
+            protocol_minor: 0,
+            min_client_minor: 0,
+            server_version: "0.1.0-scp.1".into(),
+            required_features: 0x7F,
+            optional_features: 0,
+            asset_manifest_sha256: [0x11; 32],
+            enforce_scp_client: true,
+            allow_play_handshake_fallback: false,
+        });
+        let raw = decode_hex(server_hello_hex);
+        assert_eq!(
+            HandshakeMessage::decode(&raw).unwrap(),
+            (1, server_hello.clone())
+        );
+        assert_eq!(server_hello.encode(1).unwrap(), raw);
+
+        // 2. ClientHello
+        let client_hello_hex = "534300010200000001000100000c302e312e302d636c69656e74000000000000007f1111111111111111111111111111111111111111111111111111111111111111";
+        let client_hello = HandshakeMessage::ClientHello(ClientHello {
+            protocol_major: 1,
+            protocol_minor: 0,
+            client_version: "0.1.0-client".into(),
+            supported_features: 0x7F,
+            asset_manifest_sha256: [0x11; 32],
+        });
+        let raw = decode_hex(client_hello_hex);
+        assert_eq!(
+            HandshakeMessage::decode(&raw).unwrap(),
+            (1, client_hello.clone())
+        );
+        assert_eq!(client_hello.encode(1).unwrap(), raw);
+
+        // 3. ServerAccept
+        let server_accept_hex = "534300010300000001000000000000007f01020304050607080014";
+        let server_accept = HandshakeMessage::ServerAccept(ServerAccept {
+            negotiated_features: 0x7F,
+            session_id: 0x0102030405060708,
+            server_tick_rate: 20,
+        });
+        let raw = decode_hex(server_accept_hex);
+        assert_eq!(
+            HandshakeMessage::decode(&raw).unwrap(),
+            (1, server_accept.clone())
+        );
+        assert_eq!(server_accept.encode(1).unwrap(), raw);
+
+        // 4. ProtocolReject
+        let protocol_reject_hex =
+            "5343000104000000010fa119496e636f6d70617469626c65205343502070726f746f636f6c";
+        let protocol_reject = HandshakeMessage::ProtocolReject(ProtocolReject {
+            code: 4001,
+            reason: "Incompatible SCP protocol".into(),
+        });
+        let raw = decode_hex(protocol_reject_hex);
+        assert_eq!(
+            HandshakeMessage::decode(&raw).unwrap(),
+            (1, protocol_reject.clone())
+        );
+        assert_eq!(protocol_reject.encode(1).unwrap(), raw);
+
+        // 5. RoleAssign
+        let role_assign_hex =
+            "534300010100000001aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa06034302000042f00000040078";
+        let role_assign = RoleMessage::RoleAssign(RoleAssign {
+            player_uuid: [0xAA; 16],
+            role_id: RoleId::MtfCaptain,
+            faction: Faction::Mtf,
+            max_hp: 130.0,
+            stamina_max: 120.0,
+            clearance_level: 4,
+            respawn_wave_secs: 120,
+        });
+        let raw = decode_hex(role_assign_hex);
+        assert_eq!(RoleMessage::decode(&raw).unwrap(), (1, role_assign));
+        assert_eq!(role_assign.encode(1).unwrap(), raw);
+
+        // 6. HudState
+        let hud_state_hex = "53430001010000000142ab000042c800004290800042c8000008340ed802010301";
+        let hud_state = HudMessage::HudState(HudState {
+            hp: 85.5,
+            max_hp: 100.0,
+            stamina: 72.25,
+            stamina_max: 100.0,
+            blink_ms: 2100,
+            blink_max_ms: 3800,
+            clearance_level: 2,
+            zone_id: ZoneId::HeavyContainment,
+            prompt_code: 3,
+            prompt_arg: 1,
+        });
+        let raw = decode_hex(hud_state_hex);
+        assert_eq!(HudMessage::decode(&raw).unwrap(), (1, hud_state.clone()));
+        assert_eq!(hud_state.encode(1).unwrap(), raw);
+
+        // 7. ScpEntityState
+        let scp_entity_state_hex = "5343000102000000011717171717171717171717171717171701023f40000040290000000000004040000000000000c04820000000000042b40000";
+        let scp_entity_state = EntityMessage::State(ScpEntityState {
+            entity_uuid: [0x17; 16],
+            state: 1,
+            anim_id: 2,
+            rage_pct: 0.75,
+            x: 12.5,
+            y: 32.0,
+            z: -48.25,
+            yaw: 90.0,
+        });
+        let raw = decode_hex(scp_entity_state_hex);
+        assert_eq!(EntityMessage::decode(&raw).unwrap(), (1, scp_entity_state));
+        assert_eq!(scp_entity_state.encode(1).unwrap(), raw);
+
+        // 8. DoorInteract
+        let door_interact_hex = "5343000110000000010000000d000000100000000602";
+        let door_interact = FacilityMessage::DoorInteract(DoorInteract {
+            x: 13,
+            y: 16,
+            z: 6,
+            keycard_slot: 2,
+        });
+        let raw = decode_hex(door_interact_hex);
+        assert_eq!(FacilityMessage::decode(&raw).unwrap(), (1, door_interact));
+        assert_eq!(door_interact.encode(1).unwrap(), raw);
+
+        // 9. UseScpItem
+        let use_scp_item_hex =
+            "5343000110000000010001010000000a00000020fffffffc0122222222222222222222222222222222";
+        let use_scp_item = ItemsMessage::UseScpItem(UseScpItem {
+            slot: 0,
+            item_kind: ScpItemKind::Medkit,
+            target_pos: Some([10, 32, -4]),
+            target_entity: Some([0x22; 16]),
+        });
+        let raw = decode_hex(use_scp_item_hex);
+        assert_eq!(ItemsMessage::decode(&raw).unwrap(), (1, use_scp_item));
+        assert_eq!(use_scp_item.encode(1).unwrap(), raw);
+
+        // 10. RadioState
+        let radio_state_hex = "53430001010000000101024e02054d54462d310747756172642d32";
+        let radio_state = CommsMessage::RadioState(RadioState {
+            enabled: true,
+            channel: RadioChannel::Long,
+            battery_pct: 78,
+            active_speakers: vec!["MTF-1".into(), "Guard-2".into()],
+        });
+        let raw = decode_hex(radio_state_hex);
+        assert_eq!(
+            CommsMessage::decode(&raw).unwrap(),
+            (1, radio_state.clone())
+        );
+        assert_eq!(radio_state.encode(1).unwrap(), raw);
+
+        // 11. AssetSync
+        let asset_sync_hex = "5343000101000000010f7363702d636f72652d61737365747399999999999999999999999999999999999999999999999999999999999999990001077363703a313733116d6f64656c732f7363703137332e6f626a";
+        let asset_sync = AssetsMessage::AssetSync(AssetSync {
+            pack_id: "scp-core-assets".into(),
+            sha256: [0x99; 32],
+            optional: false,
+            overrides: vec![("scp:173".into(), "models/scp173.obj".into())],
+        });
+        let raw = decode_hex(asset_sync_hex);
+        assert_eq!(
+            AssetsMessage::decode(&raw).unwrap(),
+            (1, asset_sync.clone())
+        );
+        assert_eq!(asset_sync.encode(1).unwrap(), raw);
+    }
 }
