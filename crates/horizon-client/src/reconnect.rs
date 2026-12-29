@@ -79,7 +79,7 @@ fn classified_key(key: &str) -> Option<bool> {
     // whitelists, version refusals, the account's session refusals and
     // Horizon's own refusals: never. Shutdowns, timeouts, a full server, a
     // slow login and the session servers being down: retry.
-    const NEVER: [&str; 17] = [
+    const NEVER: [&str; 18] = [
         "multiplayer.disconnect.banned",
         "multiplayer.disconnect.ip_banned",
         "multiplayer.disconnect.kicked",
@@ -97,6 +97,7 @@ fn classified_key(key: &str) -> Option<bool> {
         "horizon.multiplayer.incoming_too_large",
         "horizon.multiplayer.peer_state_too_large",
         crate::build_mismatch::KEY,
+        crate::scp_net::INCOMPATIBLE_KEY,
     ];
     const RETRY: [&str; 6] = [
         "multiplayer.disconnect.server_shutdown",

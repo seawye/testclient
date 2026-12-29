@@ -404,52 +404,17 @@ impl Title {
         match &self.mode {
             Mode::Main => {
                 phases(crate::screen_draw::RenderPhase::Background, batch);
-                // `TitleScreen.extractRenderState`: the panorama behind this
-                // is not faded; the logo takes `ARGB.white(fade)` unless kept
-                // through the fade, and everything drawn from here — splash,
-                // version text, credits button, the menu buttons below —
-                // takes the fade as its widget alpha.
                 let fade = self.title_fade(self.fade_now());
-                let logo_tint = self.logo_tint(fade);
-                if self.title_banner_parallax.get()
-                    && crate::options_ui::HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
-                {
-                    self.draw_main_logo(atlas, batch, w, h, cursor, logo_tint);
-                } else {
-                    draw_logo(atlas, batch, w, logo_tint);
-                }
+                let _ = hide_splash;
+                horizon_client_render::scp_menu::draw_scp_title_header(atlas, batch, w, h, fade);
                 main_fade = Some((batch.vertices.len(), fade));
-                if let Some(splash) = self.splash_text(hide_splash) {
-                    let tw = HudBatch::text_width(atlas, splash);
-                    let start = batch.vertices.len();
-                    batch.text(
-                        atlas,
-                        splash,
-                        -(tw / 2.0).floor(),
-                        -8.0,
-                        rgba(255, 255, 0, 255),
-                        true,
-                    );
-                    let scale = (1.8
-                        - (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU)
-                            .sin()
-                            .abs()
-                            * 0.1)
-                        * 100.0
-                        / (tw + 32.0);
-                    let (sin, cos) = (-20.0f32).to_radians().sin_cos();
-                    for v in &mut batch.vertices[start..] {
-                        let [x, y] = v.pos;
-                        v.pos = [
-                            w / 2.0 + 123.0 + scale * (x * cos - y * sin),
-                            69.0 + scale * (x * sin + y * cos),
-                        ];
-                    }
-                }
-                let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
+                let version = format!(
+                    "SCP: AM I ALIVE? // MC {} (SCP v{}.{})",
+                    horizon_core::VANILLA_VERSION,
+                    horizon_protocol::scp::PROTOCOL_MAJOR,
+                    horizon_protocol::scp::PROTOCOL_MINOR,
+                );
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
-                // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
-                // scale, so screenshots and reports say which build they come from.
                 if let Some(nightly) = horizon_core::release::nightly_label() {
                     batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
                 }
@@ -985,6 +950,26 @@ impl Title {
                 let layout = self.ban_layout(atlas, w, h, notice);
                 for (line, x, y) in &layout.lines {
                     batch.text_styled(atlas, line, *x, *y, u32::MAX, true);
+                }
+            }
+            Mode::Diagnostics => {
+                phases(crate::screen_draw::RenderPhase::Background, batch);
+                batch.fill(atlas, 0.0, 0.0, w, h, rgba(8, 10, 13, 235));
+                let pw = 340.0f32.min(w - 24.0);
+                let ph = 136.0f32.min(h - 76.0);
+                let px = ((w - pw) / 2.0).floor();
+                let py = 28.0;
+                batch.fill(atlas, px, py, pw, ph, rgba(16, 20, 26, 245));
+                batch.fill(atlas, px, py, pw, 1.0, rgba(38, 48, 61, 255));
+                batch.fill(atlas, px, py + ph - 1.0, pw, 1.0, rgba(38, 48, 61, 255));
+                batch.fill(atlas, px, py, 3.0, ph, rgba(56, 189, 248, 255));
+                for (idx, line) in self.diagnostics_report().lines().enumerate() {
+                    let color = if idx == 0 {
+                        rgba(228, 233, 240, 255)
+                    } else {
+                        rgba(140, 153, 170, 255)
+                    };
+                    batch.text(atlas, line, px + 10.0, py + 10.0 + idx as f32 * 14.0, color, true);
                 }
             }
             Mode::Multiplayer(screen) => {

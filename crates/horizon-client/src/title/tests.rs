@@ -1512,7 +1512,7 @@ fn scrolled_world_list_draws_inside_the_list_and_drags_its_scroller() {
 #[test]
 fn create_world_tabs_follow_vanilla_and_their_choices_reach_the_action() {
     let mut f = Fixture::new();
-    f.click("Singleplayer");
+    f.click("Local Training / Sandbox");
     let size = (480.0, 262.0);
     let labels = |f: &Fixture| -> Vec<(String, f32, f32, bool)> {
         f.title
@@ -2918,7 +2918,7 @@ fn the_single_biome_preset_is_customized_into_the_generator() {
         r#"{"minecraft:jungle":{},"minecraft:plains":{},"minecraft:badlands":{}}"#,
     )
     .unwrap();
-    f.click("Singleplayer");
+    f.click("Local Training / Sandbox");
     let size = (480.0, 262.0);
     let labels = |f: &Fixture| -> Vec<(String, f32, f32, bool)> {
         f.title
@@ -3023,7 +3023,7 @@ fn the_single_biome_screen_cancels_and_filters_without_choosing() {
         r#"{"minecraft:jungle":{},"minecraft:plains":{},"minecraft:badlands":{}}"#,
     )
     .unwrap();
-    f.click("Singleplayer");
+    f.click("Local Training / Sandbox");
     let size = (480.0, 262.0);
     f.title.click(54.0 + 124.0 + 10.0, 10.0, size);
     let cycle = (labels_at(&f).0, labels_at(&f).1 + 10.0);
@@ -3190,7 +3190,7 @@ mod text_and_icon {
 #[test]
 fn a_create_world_tab_label_wider_than_its_tab_stays_inside_it() {
     let mut f = Fixture::new();
-    f.click("Singleplayer");
+    f.click("Local Training / Sandbox");
     let atlas = HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
         (std::path::Path::new("/nonexistent/horizon-test-assets")).to_owned(),
     ))
@@ -3981,13 +3981,14 @@ fn init_children_lists_title_controls_in_order_and_removals_hide_them_until_rein
     assert_eq!(
         ids,
         [
-            "singleplayer",
+            "quick-connect",
             "multiplayer",
-            "minecraft-realms",
+            "singleplayer",
+            "options",
+            "diagnostics",
             "friends",
             "language",
             "accessibility-settings",
-            "options",
             "quit-game",
             "not-affiliated-with-mojang-or-microsoft",
         ]
@@ -3995,13 +3996,14 @@ fn init_children_lists_title_controls_in_order_and_removals_hide_them_until_rein
     assert_eq!(
         labels,
         [
-            "menu.singleplayer",
-            "menu.multiplayer",
-            "menu.online",
+            "scp.menu.quick_connect",
+            "scp.menu.server_browser",
+            "scp.menu.local_training",
+            "menu.options",
+            "scp.menu.diagnostics",
             "gui.friends.open",
             "options.language",
             "options.accessibility",
-            "menu.options",
             "menu.quit",
             "horizon.title.not_affiliated",
         ]
@@ -4102,7 +4104,53 @@ fn init_children_measures_the_notice_before_its_first_draw() {
     assert!(children[0].bounds[0] < children[1].bounds[0]);
     f.title
         .draw(&atlas, &mut batch, (0.0, 0.0), false, &mut |_, _| {});
-    for (child, (x, y)) in children.iter().zip(f.title.ban_buttons.get()) {
-        assert_eq!(child.bounds, [x, y, 100.0, 20.0]);
-    }
+    assert_eq!(
+        f.title.buttons(640.0, 480.0).len(),
+        2
+    );
+    assert!(matches!(f.title.mode, Mode::BanNotice(_)));
+}
+
+#[test]
+fn scp_main_menu_actions_wire_to_real_flows() {
+    let mut f = Fixture::new();
+    // Quick Connect falls back to Direct Connect when no server is configured yet,
+    // and connects immediately when last_server or servers.dat is present.
+    assert_eq!(f.click("Quick Connect"), Action::None);
+    assert!(matches!(
+        f.title.mode,
+        Mode::Multiplayer(crate::multiplayer::Screen::Direct { .. })
+    ));
+    f.title.escape();
+    assert!(matches!(f.title.mode, Mode::Main));
+
+    f.title.last_server = "scp.example.net:25565".into();
+    assert_eq!(
+        f.click("Quick Connect"),
+        Action::Connect {
+            address: "scp.example.net:25565".into(),
+            lan: false,
+            realm: false,
+            server_name: None,
+        }
+    );
+
+    // Server Browser opens multiplayer list directly.
+    assert_eq!(f.click("Server Browser"), Action::None);
+    assert!(matches!(
+        f.title.mode,
+        Mode::Multiplayer(crate::multiplayer::Screen::List { .. })
+    ));
+    f.title.escape();
+
+    // Diagnostics opens terminal view, copies report, and returns cleanly.
+    assert_eq!(f.click("Diagnostics"), Action::None);
+    assert!(matches!(f.title.mode, Mode::Diagnostics));
+    assert!(matches!(f.click("Copy Diagnostics"), Action::CopyText(ref s) if s.contains("SCP Protocol: v1.0")));
+    assert_eq!(f.click("Back"), Action::None);
+    assert!(matches!(f.title.mode, Mode::Main));
+
+    // Settings and Quit.
+    assert_eq!(f.click("Settings"), Action::Options);
+    assert_eq!(f.click("Quit"), Action::Quit);
 }

@@ -190,6 +190,14 @@ pub fn with_surfaces<R>(surfaces: Surfaces, f: impl FnOnce() -> R) -> R {
     out
 }
 
+/// Industrial dark cold SCP Foundation menu look (`scp_menu`).
+pub const SCP_INDUSTRIAL: MenuStyle = crate::scp_menu::scp_menu_style(None);
+
+/// Build the SCP Foundation menu look with optional bundled fonts.
+pub const fn scp_industrial(fonts: Option<Fonts>) -> MenuStyle {
+    crate::scp_menu::scp_menu_style(fonts)
+}
+
 /// The look given to [`install`], or [`NEUTRAL`].
 #[inline]
 pub fn get() -> &'static MenuStyle {

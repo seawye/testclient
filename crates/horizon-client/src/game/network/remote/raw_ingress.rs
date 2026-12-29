@@ -330,6 +330,7 @@ impl Game<'_> {
                     if let Some(remote) = &self.remote {
                         remote.session.reset_far_terrain();
                     }
+                    self.scp.reset_for_reconfigure();
                     self.remove_local_player_body();
                     self.set_screen(Screen::Playing);
                     self.capture(false);
@@ -401,6 +402,15 @@ impl Game<'_> {
                 Event::ServerLinks(links) => {
                     if let Some(r) = self.remote.as_mut() {
                         r.server_links = crate::game::server_links::trusted(links);
+                    }
+                }
+                Event::ScpPayload { channel, data } => {
+                    if let Err(err) = self.scp.apply_payload(&channel, &data) {
+                        log::warn!("SCP payload {channel} decode failed: {err}");
+                    } else if channel == horizon_protocol::scp::CHANNEL_ASSETS
+                        && let Some(sync) = &self.scp.assets
+                    {
+                        self.scp_assets.apply_sync(&sync.pack_id, &sync.overrides);
                     }
                 }
                 Event::ShowDialog(dialog) => self.show_dialog(&dialog),

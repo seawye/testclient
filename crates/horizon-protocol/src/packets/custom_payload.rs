@@ -92,6 +92,15 @@ fn uses_registered_payload_codec(channel: &str, play: bool, clientbound: bool) -
         crate::custom_book::CHANNEL => play || clientbound,
         // Configuration both ways (the capability), play clientbound only.
         crate::viewed_levels::CHANNEL => !play || clientbound,
+        // SCP: Am I Alive? protocol channels (SPEC.md §3).
+        crate::scp::CHANNEL_HANDSHAKE => true,
+        crate::scp::CHANNEL_ROLE | crate::scp::CHANNEL_HUD | crate::scp::CHANNEL_ASSETS => {
+            play && clientbound
+        }
+        crate::scp::CHANNEL_ENTITY
+        | crate::scp::CHANNEL_FACILITY
+        | crate::scp::CHANNEL_COMMS
+        | crate::scp::CHANNEL_ITEMS => play,
         _ => false,
     }
 }
@@ -248,6 +257,14 @@ mod tests {
             ("horizon:recipe_transfer", [false, false, true, true]),
             ("horizon:recipe_book_settings", [false, true, true, true]),
             ("horizon:levels", [true, true, false, true]),
+            ("scp:handshake/v1", [true, true, true, true]),
+            ("scp:role/v1", [false, false, false, true]),
+            ("scp:entity/v1", [false, false, true, true]),
+            ("scp:hud/v1", [false, false, false, true]),
+            ("scp:facility/v1", [false, false, true, true]),
+            ("scp:comms/v1", [false, false, true, true]),
+            ("scp:items/v1", [false, false, true, true]),
+            ("scp:assets/v1", [false, false, false, true]),
         ] {
             for ((play, clientbound), registered) in
                 [(false, false), (false, true), (true, false), (true, true)]

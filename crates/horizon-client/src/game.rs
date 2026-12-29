@@ -2191,6 +2191,10 @@ struct Game<'a> {
     attachment_indexes: attachment_index::Indexes,
     /// Connected to a server: the world comes from the network (game/network/remote/mod.rs).
     remote: Option<remote::Remote>,
+    /// "SCP: Am I Alive?" network session and HUD telemetry state.
+    scp: horizon_client::scp_net::ScpSessionState,
+    /// Clean-room SCP entity/item/sound asset manifest registry.
+    scp_assets: horizon_assets::scp_assets::ScpAssetRegistry,
     /// The local chat tree `chat_tree_for(None)` last built, kept so checking a submitted client
     /// command's level does not re-ask the mods on every submission.
     local_chat_tree: Option<horizon_client::command::Dispatcher>,
@@ -12289,6 +12293,8 @@ impl<'a> Game<'a> {
             entity_initialization: Default::default(),
             attachment_indexes: Default::default(),
             remote: None,
+            scp: Default::default(),
+            scp_assets: horizon_assets::scp_assets::ScpAssetRegistry::builtin(),
             local_chat_tree: None,
             last_server: Default::default(),
             replay: Default::default(),
