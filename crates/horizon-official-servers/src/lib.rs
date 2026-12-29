@@ -193,13 +193,14 @@ mod tests {
         // Once only: a second start adds nothing.
         add_official_server(&dir).unwrap();
         assert_eq!(ips(), [address, "127.0.0.1:2", "example.org"]);
-        // Already there under the player's own name and spelling: not duplicated.
-        fresh(&[
-            ServerEntry::new("SMP", "Play.PlayHorizon.dev:25565"),
-            mine[0].clone(),
-        ]);
+        // Already there under the player's own name and spelling (no port: the default 25565):
+        // not duplicated.
+        let spelled = address
+            .strip_suffix(":25565")
+            .expect("the official address names the default port");
+        fresh(&[ServerEntry::new("SMP", spelled), mine[0].clone()]);
         add_official_server(&dir).unwrap();
-        assert_eq!(ips(), ["Play.PlayHorizon.dev:25565", "127.0.0.1:2"]);
+        assert_eq!(ips(), [spelled, "127.0.0.1:2"]);
         // Deleted by the player: never back.
         fresh(&mine);
         add_official_server(&dir).unwrap();
